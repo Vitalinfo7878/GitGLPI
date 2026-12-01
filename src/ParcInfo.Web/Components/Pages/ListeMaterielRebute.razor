@@ -1,0 +1,150 @@
+@page "/materiel-rebute"
+@attribute [Authorize(Policy = Roles.PolitiqueInventaire)]
+@inject IDbContextFactory<ParcDbContext> DbFactory
+@inject UtilisateurCourant Courant
+@inject NavigationManager Nav
+
+<PageTitle>Matériel rebuté</PageTitle>
+
+<div class="d-flex flex-wrap align-center gap-2 mb-1">
+    <MudText Typo="Typo.h4">Matériel rebuté</MudText>
+    <MudSpacer />
+    <MudButton Href="@($"/export/materiel-rebute.xlsx?{_f.Requete()}")" Target="_blank" Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.FileDownload">
+        Export Excel
+    </MudButton>
+    @if (_gestionnaire && _f.Vue == "attente")
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Error" StartIcon="@Icons.Material.Outlined.DeleteSweep" Disabled="_selection.Count == 0" OnClick="MettreAuRebut">
+            Mettre au rebut@(_selection.Count > 0 ? $" ({_selection.Count})" : "")
+        </MudButton>
+    }
+</div>
+<MudText Class="mb-4" Style="color:var(--mud-palette-text-secondary)">
+    Matériel sorti du parc (mis au rebut) et matériel en attente de rebut, avec la date, la raison et la fiche de mise au rebut.
+</MudText>
+
+@if (_tous is null)
+{
+    <Attente />
+}
+else
+{
+    <MudPaper Elevation="0" Class="carte pa-3 mb-3">
+        <MudGrid Spacing="2">
+            <MudItem xs="12">
+                <MudToggleGroup T="string" Value="_f.Vue" ValueChanged="v => Changer(() => _f.Vue = v)" Color="Color.Primary" Size="Size.Small">
+                    <MudToggleItem Value="@("rebutes")" Text="@($"Rebutés ({Compte(StatutMateriel.Rebute)})")" />
+                    <MudToggleItem Value="@("attente")" Text="@($"En attente de rebut ({Compte(StatutMateriel.RebutEnAttente)})")" />
+                    <MudToggleItem Value="@("tous")" Text="@($"Tous ({_tous.Count})")" />
+                </MudToggleGroup>
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudTextField T="string" Value="_f.Texte" ValueChanged="v => Changer(() => _f.Texte = v)" Immediate="true" DebounceInterval="250"
+                              Placeholder="N° interne, modèle, n° série, ancien détenteur, raison, fiche, n° immo…" Variant="Variant.Outlined" Margin="Margin.Dense"
+                              Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Clearable="true" />
+            </MudItem>
+            <MudItem xs="6" md="2">
+                <MudSelect T="TypeMateriel?" Value="_f.Type" ValueChanged="v => Changer(() => _f.Type = v)" Label="Type" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                    @foreach (var t in Enum.GetValues<TypeMateriel>()) { <MudSelectItem T="TypeMateriel?" Value="t">@t.Libelle()</MudSelectItem> }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="6" md="2">
+                <MudSelect T="int?" Value="_f.Annee" ValueChanged="v => Changer(() => _f.Annee = v)" Label="Année du rebut" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                    @foreach (var a in _annees) { <MudSelectItem T="int?" Value="a">@a</MudSelectItem> }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="6" md="2">
+                <MudSelect T="string" Value="_f.Region" ValueChanged="v => Changer(() => _f.Region = v)" Label="Région / service" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                    @foreach (var r in _regions) { <MudSelectItem Value="r">@r</MudSelectItem> }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="6" md="2" Class="d-flex align-center justify-end">
+                <MudText Typo="Typo.body2" Style="color:var(--mud-palette-text-secondary)">@_filtres.Count matériel(s)</MudText>
+            </MudItem>
+        </MudGrid>
+        @if (_filtres.Count > 0)
+        {
+            <div class="d-flex flex-wrap gap-1 mt-2">
+                @foreach (var g in _filtres.GroupBy(m => m.Type).OrderByDescending(g => g.Count()))
+                {
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" OnClick="() => Changer(() => _f.Type = _f.Type == g.Key ? null : g.Key)"
+                             Color="@(_f.Type == g.Key ? Color.Primary : Color.Default)">@g.Key.Libelle() : @g.Count()</MudChip>
+                }
+            </div>
+        }
+    </MudPaper>
+
+    <MudDataGrid T="MaterielRebute" Breakpoint="Breakpoint.None" Items="_filtres" MultiSelection="SelectionPossible" @bind-SelectedItems="_selection"
+                 Hover="true" Dense="true" Elevation="0" Class="carte" RowClick="Ouvrir" RowClass="lien-ligne" RowsPerPage="50" HorizontalScrollbar="true">
+        <Columns>
+            @if (SelectionPossible) { <SelectColumn T="MaterielRebute" /> }
+            <PropertyColumn Property="x => x.NumInterne" Title="N° interne" CellStyle="font-weight:600;white-space:nowrap" />
+            <TemplateColumn T="MaterielRebute" Title="Type" SortBy="x => x.Type"><CellTemplate>@context.Item.Type.Libelle()</CellTemplate></TemplateColumn>
+            <PropertyColumn Property="x => x.Modele" Title="Modèle" HeaderClass="mobile-cache" CellClass="mobile-cache" />
+            <PropertyColumn Property="x => x.NumSerie" Title="N° série" HeaderClass="mobile-cache" CellClass="mobile-cache" />
+            <PropertyColumn Property="x => x.Annee" Title="Année" HeaderClass="mobile-cache" CellClass="mobile-cache" />
+            @if (_f.Vue == "tous")
+            {
+                <TemplateColumn T="MaterielRebute" Title="Statut" SortBy="x => x.Statut"><CellTemplate><ChipStatut Statut="context.Item.Statut" /></CellTemplate></TemplateColumn>
+            }
+            <TemplateColumn T="MaterielRebute" Title="@(_f.Vue == "attente" ? "En attente depuis" : "Date du rebut")" SortBy="x => x.DateRebut">
+                <CellTemplate>@context.Item.DateRebut?.ToString("dd/MM/yyyy")</CellTemplate>
+            </TemplateColumn>
+            <PropertyColumn Property="x => x.AncienDetenteur" Title="Ancien détenteur" HeaderClass="mobile-cache" CellClass="mobile-cache" />
+            <PropertyColumn Property="x => x.Raison" Title="Raison" HeaderClass="mobile-cache" CellClass="mobile-cache" />
+            <PropertyColumn Property="x => x.Region" Title="Région" HeaderClass="mobile-cache" CellClass="mobile-cache" />
+            <TemplateColumn T="MaterielRebute" Title="Fiche" HeaderClass="mobile-cache" CellClass="mobile-cache" SortBy="x => x.Fiche">
+                <CellTemplate>
+                    @if (context.Item.FicheId is { } f)
+                    {
+                        <span @onclick:stopPropagation="true"><MudLink Href="@($"/fiches/{f}/pdf")" Target="_blank">@context.Item.Fiche</MudLink></span>
+                    }
+                </CellTemplate>
+            </TemplateColumn>
+            <PropertyColumn Property="x => x.NumImmo" Title="N° immo" HeaderClass="mobile-cache" CellClass="mobile-cache" />
+        </Columns>
+        <PagerContent>
+            <MudDataGridPager T="MaterielRebute" PageSizeOptions="[25, 50, 100, 500]" RowsPerPageString="Lignes par page :" InfoFormat="{first_item}-{last_item} sur {all_items}" />
+        </PagerContent>
+        <NoRecordsContent><MudText>Aucun matériel.</MudText></NoRecordsContent>
+    </MudDataGrid>
+}
+
+@code {
+    private List<MaterielRebute>? _tous;
+    private List<MaterielRebute> _filtres = [];
+    private readonly FiltreRebuts _f = new();
+    private List<int> _annees = [];
+    private List<string> _regions = [];
+    private HashSet<MaterielRebute> _selection = [];
+    private bool _gestionnaire;
+
+    /// <summary>Sélection pour la mise au rebut groupée : service informatique, onglet « En attente de rebut ».</summary>
+    private bool SelectionPossible => _gestionnaire && _f.Vue == "attente";
+
+    private int Compte(StatutMateriel s) => _f.Appliquer(_tous ?? [], ignorerVue: true).Count(m => m.Statut == s);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _gestionnaire = (await Courant.ObtenirAsync()).EstGestionnaire;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _tous = await ListeRebuts.ChargerAsync(db);
+        _annees = _tous.Where(m => m.DateRebut is not null).Select(m => m.DateRebut!.Value.Year).Distinct().OrderDescending().ToList();
+        _regions = _tous.Select(m => m.Region).OfType<string>().Distinct().Order().ToList();
+        Appliquer();
+    }
+
+    private void Changer(Action modification)
+    {
+        modification();
+        _selection = [];
+        Appliquer();
+    }
+
+    private void Appliquer() => _filtres = _f.Appliquer(_tous ?? []).ToList();
+
+    private void MettreAuRebut() =>
+        Nav.NavigateTo($"/mouvements/nouveau?type={TypeMouvement.MiseAuRebut}&ids={string.Join(',', _selection.Select(m => m.Id))}");
+
+    private void Ouvrir(DataGridRowClickEventArgs<MaterielRebute> e) => Nav.NavigateTo($"/materiels/{e.Item.Id}");
+}

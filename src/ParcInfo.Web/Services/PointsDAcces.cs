@@ -93,6 +93,37 @@ public static class PointsDAcces
             return Results.File(contenu, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"Rapport activite informatique {mois}.xlsx");
         }).RequireAuthorization(Roles.PolitiqueAdministration);
 
+        // Matériel rebuté / en attente de rebut, avec les filtres de la page
+        app.MapGet("/export/materiel-rebute.xlsx", async (HttpContext http, IDbContextFactory<ParcDbContext> f) =>
+        {
+            var q = http.Request.Query;
+            var filtre = new FiltreRebuts
+            {
+                Vue = q["vue"].ToString() is { Length: > 0 } vue ? vue : "rebutes",
+                Type = Enum.TryParse<TypeMateriel>(q["type"], out var t) ? t : null,
+                Annee = int.TryParse(q["annee"], out var a) ? a : null,
+                Region = q["region"].ToString() is { Length: > 0 } reg ? reg : null,
+                Texte = q["q"].ToString(),
+            };
+            await using var db = await f.CreateDbContextAsync();
+            var liste = filtre.Appliquer(await ListeRebuts.ChargerAsync(db)).ToList();
+            using var wb = new XLWorkbook();
+            var ws = wb.AddWorksheet("Matériel rebuté");
+            string[] entetes = ["N° interne", "Type", "Modèle", "N° série", "Année", "Statut", "Date du rebut", "Ancien détenteur", "Raison",
+                "Région", "Fiche", "N° mouvement", "N° immo", "N° facture"];
+            for (var i = 0; i < entetes.Length; i++) ws.Cell(1, i + 1).Value = entetes[i];
+            var r = 2;
+            foreach (var m in liste)
+            {
+                object?[] v = [m.NumInterne, m.Type.Libelle(), m.Modele, m.NumSerie, m.Annee, m.Statut.Libelle(), m.DateRebut?.ToDateTime(TimeOnly.MinValue),
+                    m.AncienDetenteur, m.Raison, m.Region, m.Fiche, m.NumeroMouvement, m.NumImmo, m.NumFacture];
+                for (var i = 0; i < v.Length; i++) ws.Cell(r, i + 1).Value = XLCellValue.FromObject(v[i]);
+                r++;
+            }
+            if (liste.Count == 0) ws.Cell(2, 1).Value = "Aucun matériel";
+            return Classeur(wb, ws, "materiel-rebute");
+        }).RequireAuthorization(Roles.PolitiqueInventaire);
+
         app.MapGet("/export/mouvements.xlsx", async (IDbContextFactory<ParcDbContext> f) =>
         {
             await using var db = await f.CreateDbContextAsync();
