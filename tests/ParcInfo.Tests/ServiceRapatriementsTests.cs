@@ -99,6 +99,51 @@ public sealed class ServiceRapatriementsTests : IDisposable
         Assert.Contains(t.Messages, m => m.Texte.Contains("PC0001"));
     }
 
+    private ServiceMouvements Mouvements => new(_fabrique, new GenerateurFiche(), NullLogger<ServiceMouvements>.Instance);
+
+    [Theory]
+    [InlineData(TypeMouvement.Restitution, "Rapatrié")]
+    [InlineData(TypeMouvement.MiseAuRebut, "Rapatrié")]
+    [InlineData(TypeMouvement.VolPerte, "Clos")]
+    public async Task Mouvement_de_l_ancien_materiel_termine_le_rapatriement(TypeMouvement type, string etat)
+    {
+        var (id, pc) = Donnees();
+        await Mouvements.CreerMouvementsAsync(new DemandeMouvement { Type = type, MaterielIds = [pc] }, Informatique);
+        var t = (await _service.ChargerAsync(id, Informatique))!;
+        Assert.Equal((StatutTicket.Clos, etat), (t.Statut, ServiceRapatriements.Etat(t)));
+        Assert.Contains("PC0001", t.Solution);
+    }
+
+    [Fact]
+    public async Task Materiel_rapatrie_avec_commentaire_apres_cloture_par_l_entree()
+    {
+        var (id, _) = Donnees();
+        // L'entrée enregistrée par « Matériel rapatrié » termine déjà le rapatriement : le commentaire et la date y sont ajoutés
+        await _service.MarquerRapatrieAsync(id, Aujourdhui.AddDays(-1), enregistrerEntree: true, "Reçu en bon état", Informatique);
+        var t = (await _service.ChargerAsync(id, Informatique))!;
+        var fin = Assert.Single(t.Messages, m => m.Suivi == SuiviRapatriement.Rapatrie);
+        Assert.Contains("Reçu en bon état", fin.Texte);
+        Assert.Equal($"Matériel PC0001 rapatrié le {Aujourdhui.AddDays(-1):dd/MM/yyyy} : Reçu en bon état", t.Solution);
+        Assert.Equal("Rapatrié", ServiceRapatriements.Etat(t));
+    }
+
+    [Fact]
+    public async Task Rattrapage_des_rapatriements_dont_le_materiel_est_deja_revenu()
+    {
+        var (id, pc) = Donnees();
+        await using (var db = _fabrique.CreateDbContext())
+        {
+            // Entrée enregistrée avant la clôture automatique (ticket resté ouvert)
+            db.Mouvements.Add(new Mouvement { Numero = 101, MaterielId = pc, Type = TypeMouvement.Restitution, Date = Aujourdhui, CreeLe = DateTime.UtcNow.AddMinutes(1) });
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal(1, await _service.TerminerRapatriementsRevenusAsync());
+        Assert.Equal(0, await _service.TerminerRapatriementsRevenusAsync());
+        var t = (await _service.ChargerAsync(id, Informatique))!;
+        Assert.Equal("Rapatrié", ServiceRapatriements.Etat(t));
+        Assert.Contains("mouvement n° 101", t.Solution);
+    }
+
     [Fact]
     public async Task Clos_sans_rapatriement_puis_rouvert()
     {

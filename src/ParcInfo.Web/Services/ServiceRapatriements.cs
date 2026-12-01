@@ -139,15 +139,28 @@ public sealed class ServiceRapatriements(IDbContextFactory<ParcDbContext> dbFact
             var t = await RapatriementAsync(db, id, u, ct);
             var texte = $"Matériel {reference ?? ""} rapatrié le {jour:dd/MM/yyyy}".Replace("  ", " ")
                 + (Vide(commentaire) is { } c ? $" : {c}" : "");
-            t.Messages.Add(new TicketMessage
+            // L'entrée dans le SI vient de terminer le rapatriement : on y ajoute la date de réception et le commentaire
+            var auto = t.EstOuvert ? null : t.Messages.Where(m => m.Suivi == SuiviRapatriement.Rapatrie).MaxBy(m => m.Id);
+            if (!t.EstOuvert && auto is null) throw new ErreurMetier("Ce rapatriement est déjà terminé.");
+            if (auto is not null)
             {
-                Date = DateAction(jour, maintenant), Auteur = u.Nom, AuteurEmail = u.Email, Interne = true, Suivi = SuiviRapatriement.Rapatrie,
-                Texte = texte + (entree is null ? "" : $" ({entree})"),
-            });
+                auto.Date = DateAction(jour, maintenant);
+                auto.Texte = texte + (entree is null ? "" : $" ({entree})");
+                auto.Auteur = u.Nom;
+                auto.AuteurEmail = u.Email;
+            }
+            else
+            {
+                t.Messages.Add(new TicketMessage
+                {
+                    Date = DateAction(jour, maintenant), Auteur = u.Nom, AuteurEmail = u.Email, Interne = true, Suivi = SuiviRapatriement.Rapatrie,
+                    Texte = texte + (entree is null ? "" : $" ({entree})"),
+                });
+                t.ModeResolution ??= ModeResolution.Autre;
+                ServiceTickets.ChangerStatut(t, StatutTicket.Clos, u, maintenant, "Matériel rapatrié");
+            }
             t.Solution = texte;
-            t.ModeResolution ??= ModeResolution.Autre;
             t.AssigneA ??= u.Nom;
-            ServiceTickets.ChangerStatut(t, StatutTicket.Clos, u, maintenant, "Matériel rapatrié");
             t.ModifieLe = maintenant;
             db.Journal.Add(new Journal
             {
@@ -157,6 +170,30 @@ public sealed class ServiceRapatriements(IDbContextFactory<ParcDbContext> dbFact
             await db.SaveChangesAsync(ct);
         }
         return $"Rapatriement n° {numero} terminé" + (entree is null ? "." : $" : {entree}.");
+    }
+
+    /// <summary>
+    /// Rattrapage (au démarrage) : rapatriements encore ouverts dont l'ancien matériel est déjà revenu au service informatique
+    /// (ou a été déclaré volé / perdu) depuis leur création. Renvoie le nombre de rapatriements terminés.
+    /// </summary>
+    public async Task<int> TerminerRapatriementsRevenusAsync(CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var ouverts = await db.Tickets.Include(t => t.Messages)
+            .Where(t => t.Interne && t.MaterielId != null && t.Statut != StatutTicket.Resolu && t.Statut != StatutTicket.Clos).ToListAsync(ct);
+        var application = new Utilisateur(ServiceTickets.AuteurApplication, "", false);
+        var maintenant = DateTime.UtcNow;
+        var termines = 0;
+        foreach (var t in ouverts)
+        {
+            var mv = (await db.Mouvements.Include(x => x.Materiel).Where(x => x.MaterielId == t.MaterielId && x.CreeLe > t.CreeLe).ToListAsync(ct))
+                .Where(x => ServiceTickets.FinDeRapatriement(x.Type) is not null).OrderBy(x => x.CreeLe).ThenBy(x => x.Numero).FirstOrDefault();
+            if (mv is null) continue;
+            ServiceTickets.TerminerRapatriement(t, mv, application, maintenant);
+            termines++;
+        }
+        if (termines > 0) await db.SaveChangesAsync(ct);
+        return termines;
     }
 
     /// <summary>Clôture sans rapatriement (matériel perdu, laissé sur place…), avec le motif.</summary>

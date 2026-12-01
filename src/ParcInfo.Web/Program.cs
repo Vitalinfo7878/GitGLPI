@@ -167,6 +167,12 @@ using (var scope = app.Services.CreateScope())
         if (terminees > 0) app.Logger.LogInformation("{Nombre} demande(s) envoyée(s) passée(s) « Réalisée »", terminees);
     }
     catch (Exception ex) { app.Logger.LogError(ex, "Reprise des demandes envoyées impossible"); }
+    try
+    {
+        var rapatries = await scope.ServiceProvider.GetRequiredService<ServiceRapatriements>().TerminerRapatriementsRevenusAsync();
+        if (rapatries > 0) app.Logger.LogInformation("{Nombre} rapatriement(s) terminé(s) : ancien matériel déjà revenu", rapatries);
+    }
+    catch (Exception ex) { app.Logger.LogError(ex, "Reprise des rapatriements impossible"); }
 }
 
 app.UseForwardedHeaders();

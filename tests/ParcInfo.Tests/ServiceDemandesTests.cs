@@ -384,7 +384,7 @@ public sealed class ServiceDemandesTests : IDisposable
         Assert.False(ServiceTickets.PeutVoir(Salarie, t));            // interne : pas visible du demandeur
         Assert.True(ServiceTickets.PeutVoir(Valideur with { EstAdminTickets = true }, t));
 
-        // Validation, puis retour de l'ancien PC et mise au rebut : tout est noté sur le ticket
+        // Validation, puis retour de l'ancien PC : noté sur le rapatriement, qui est terminé (« Rapatrié »)
         await _service.DeciderAsync(d.IdPublic, true, null, Valideur);
         var mouvements = new ServiceMouvements(_fabrique, new GenerateurFiche(), NullLogger<ServiceMouvements>.Instance);
         await mouvements.CreerMouvementsAsync(new DemandeMouvement { Type = TypeMouvement.Restitution, MaterielIds = [pc] }, Informatique);
@@ -396,8 +396,11 @@ public sealed class ServiceDemandesTests : IDisposable
             var traces = t.Messages.Where(m => m.Systeme).Select(m => m.Texte).ToList();
             Assert.Contains(traces, x => x.Contains("validée"));
             Assert.Contains(traces, x => x.Contains("Entrée (dans le SI)") && x.Contains("En stock"));
-            Assert.Contains(traces, x => x.Contains("Mise au rebut") && x.Contains("Rebuté"));
-            Assert.Equal(StatutTicket.EnCours, t.Statut);
+            Assert.Equal(StatutTicket.Clos, t.Statut);
+            Assert.Equal("Rapatrié", ServiceRapatriements.Etat(t));
+            Assert.StartsWith("Matériel PC0450 rapatrié le", t.Solution);
+            // Ticket terminé : la mise au rebut qui suit n'y est plus notée
+            Assert.DoesNotContain(traces, x => x.Contains("Mise au rebut"));
         }
 
         // Hors statistiques d'assistance

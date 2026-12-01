@@ -702,9 +702,37 @@ public sealed class ServiceTickets(IDbContextFactory<ParcDbContext> dbFactory, S
                 .Where(x => !string.IsNullOrWhiteSpace(x)));
             t.Messages.Add(Trace(u, $"Mouvement n° {mv.Numero} sur {mv.Materiel.NumInterne} : {mv.Type.Libelle()}{(trajet.Length > 0 ? $" ({trajet})" : "")}"
                 + $" – statut du matériel : {mv.Materiel.Statut.Libelle()}", maintenant));
-            if (t.Statut == StatutTicket.Nouveau) ChangerStatut(t, StatutTicket.EnCours, u, maintenant);
+            // Rapatriement : le matériel est revenu au service informatique (ou déclaré volé / perdu) → terminé
+            if (t.Interne && FinDeRapatriement(mv.Type) is not null) TerminerRapatriement(t, mv, u, maintenant);
+            else if (t.Statut == StatutTicket.Nouveau) ChangerStatut(t, StatutTicket.EnCours, u, maintenant);
             t.ModifieLe = maintenant;
         }
+    }
+
+    /// <summary>
+    /// Mouvements qui terminent un rapatriement : le matériel est revenu au service informatique (entrée dans le SI,
+    /// mise en attente de rebut ou au rebut) ou il est déclaré volé / perdu.
+    /// </summary>
+    public static SuiviRapatriement? FinDeRapatriement(TypeMouvement type) => type switch
+    {
+        TypeMouvement.Restitution or TypeMouvement.RebutEnAttente or TypeMouvement.MiseAuRebut => SuiviRapatriement.Rapatrie,
+        TypeMouvement.VolPerte => SuiviRapatriement.SansRapatriement,
+        _ => null,
+    };
+
+    /// <summary>Termine un rapatriement d'après le mouvement de l'ancien matériel (« Rapatrié », ou clos sans rapatriement pour un vol / une perte).</summary>
+    internal static void TerminerRapatriement(Ticket t, Mouvement mv, Utilisateur u, DateTime maintenant)
+    {
+        var fin = FinDeRapatriement(mv.Type) ?? throw new ArgumentException("Mouvement sans effet sur le rapatriement.", nameof(mv));
+        var jour = (mv.Date ?? DateOnly.FromDateTime(maintenant)).ToString("dd/MM/yyyy");
+        var texte = fin == SuiviRapatriement.Rapatrie
+            ? $"Matériel {mv.Materiel.NumInterne} rapatrié le {jour} (mouvement n° {mv.Numero} : {mv.Type.Libelle()})"
+            : $"Matériel {mv.Materiel.NumInterne} déclaré volé / perdu le {jour} (mouvement n° {mv.Numero})";
+        t.Messages.Add(new TicketMessage { Date = maintenant, Auteur = u.Nom, AuteurEmail = u.Email, Interne = true, Suivi = fin, Texte = texte });
+        t.Solution = fin == SuiviRapatriement.Rapatrie ? texte : $"Clos sans rapatriement : {texte}";
+        t.ModeResolution ??= ModeResolution.Autre;
+        ChangerStatut(t, StatutTicket.Clos, u, maintenant, fin == SuiviRapatriement.Rapatrie ? "Matériel rapatrié" : "Clos sans rapatriement");
+        t.ModifieLe = maintenant;
     }
 
     // --- Analyse ---
