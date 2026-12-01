@@ -1,5 +1,5 @@
 @* Filtre « Type » : « Ordinateurs » (PC fixes et portables) puis chaque type de matériel *@
-<MudSelect T="string" Value="Value" ValueChanged="ValueChanged" Label="Type" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+<MudSelect T="string" Value="Value" ValueChanged="ValueChanged" Label="@Label" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
     <MudSelectItem T="string" Value="@FiltreTypeMateriel.Ordinateurs">Ordinateurs (PC fixes et portables)</MudSelectItem>
     @foreach (var t in Enum.GetValues<TypeMateriel>())
     {
@@ -10,4 +10,5 @@
 @code {
     [Parameter] public string? Value { get; set; }
     [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter] public string Label { get; set; } = "Type";
 }
