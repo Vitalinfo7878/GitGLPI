@@ -100,7 +100,7 @@ public static class PointsDAcces
             var filtre = new FiltreRebuts
             {
                 Vue = q["vue"].ToString() is { Length: > 0 } vue ? vue : "rebutes",
-                Type = Enum.TryParse<TypeMateriel>(q["type"], out var t) ? t : null,
+                Type = FiltreTypeMateriel.Valide(q["type"]),
                 Annee = int.TryParse(q["annee"], out var a) ? a : null,
                 Region = q["region"].ToString() is { Length: > 0 } reg ? reg : null,
                 Texte = q["q"].ToString(),
@@ -108,8 +108,8 @@ public static class PointsDAcces
             await using var db = await f.CreateDbContextAsync();
             var liste = filtre.Appliquer(await ListeRebuts.ChargerAsync(db)).ToList();
             using var wb = new XLWorkbook();
-            var ws = wb.AddWorksheet("Matériel rebuté");
-            string[] entetes = ["N° interne", "Type", "Modèle", "N° série", "Année", "Statut", "Date du rebut", "Ancien détenteur", "Raison",
+            var ws = wb.AddWorksheet("Matériel sorti du parc");
+            string[] entetes = ["N° interne", "Type", "Modèle", "N° série", "Année", "Statut", "Date (rebut, vol / perte)", "Ancien détenteur", "Raison",
                 "Région", "Fiche", "N° mouvement", "N° immo", "N° facture"];
             for (var i = 0; i < entetes.Length; i++) ws.Cell(1, i + 1).Value = entetes[i];
             var r = 2;

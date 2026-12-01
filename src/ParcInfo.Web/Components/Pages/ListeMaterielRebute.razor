@@ -4,10 +4,10 @@
 @inject UtilisateurCourant Courant
 @inject NavigationManager Nav
 
-<PageTitle>Matériel rebuté</PageTitle>
+<PageTitle>Matériel rebuté ou perdu</PageTitle>
 
 <div class="d-flex flex-wrap align-center gap-2 mb-1">
-    <MudText Typo="Typo.h4">Matériel rebuté</MudText>
+    <MudText Typo="Typo.h4">Matériel rebuté ou perdu</MudText>
     <MudSpacer />
     <MudButton Href="@($"/export/materiel-rebute.xlsx?{_f.Requete()}")" Target="_blank" Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.FileDownload">
         Export Excel
@@ -20,7 +20,7 @@
     }
 </div>
 <MudText Class="mb-4" Style="color:var(--mud-palette-text-secondary)">
-    Matériel sorti du parc (mis au rebut) et matériel en attente de rebut, avec la date, la raison et la fiche de mise au rebut.
+    Matériel sorti du parc : mis au rebut, en attente de rebut, volé ou perdu, avec la date, la raison et la fiche de mise au rebut.
 </MudText>
 
 @if (_tous is null)
@@ -35,6 +35,7 @@ else
                 <MudToggleGroup T="string" Value="_f.Vue" ValueChanged="v => Changer(() => _f.Vue = v)" Color="Color.Primary" Size="Size.Small">
                     <MudToggleItem Value="@("rebutes")" Text="@($"Rebutés ({Compte(StatutMateriel.Rebute)})")" />
                     <MudToggleItem Value="@("attente")" Text="@($"En attente de rebut ({Compte(StatutMateriel.RebutEnAttente)})")" />
+                    <MudToggleItem Value="@("perdus")" Text="@($"Volés / perdus ({Compte(StatutMateriel.VolePerdu)})")" />
                     <MudToggleItem Value="@("tous")" Text="@($"Tous ({_tous.Count})")" />
                 </MudToggleGroup>
             </MudItem>
@@ -44,12 +45,10 @@ else
                               Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Clearable="true" />
             </MudItem>
             <MudItem xs="6" md="2">
-                <MudSelect T="TypeMateriel?" Value="_f.Type" ValueChanged="v => Changer(() => _f.Type = v)" Label="Type" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
-                    @foreach (var t in Enum.GetValues<TypeMateriel>()) { <MudSelectItem T="TypeMateriel?" Value="t">@t.Libelle()</MudSelectItem> }
-                </MudSelect>
+                <ChoixTypeMateriel Value="@_f.Type" ValueChanged="v => Changer(() => _f.Type = v)" />
             </MudItem>
             <MudItem xs="6" md="2">
-                <MudSelect T="int?" Value="_f.Annee" ValueChanged="v => Changer(() => _f.Annee = v)" Label="Année du rebut" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                <MudSelect T="int?" Value="_f.Annee" ValueChanged="v => Changer(() => _f.Annee = v)" Label="Année" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
                     @foreach (var a in _annees) { <MudSelectItem T="int?" Value="a">@a</MudSelectItem> }
                 </MudSelect>
             </MudItem>
@@ -67,8 +66,8 @@ else
             <div class="d-flex flex-wrap gap-1 mt-2">
                 @foreach (var g in _filtres.GroupBy(m => m.Type).OrderByDescending(g => g.Count()))
                 {
-                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" OnClick="() => Changer(() => _f.Type = _f.Type == g.Key ? null : g.Key)"
-                             Color="@(_f.Type == g.Key ? Color.Primary : Color.Default)">@g.Key.Libelle() : @g.Count()</MudChip>
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" OnClick="() => Changer(() => _f.Type = _f.Type == g.Key.ToString() ? null : g.Key.ToString())"
+                             Color="@(_f.Type == g.Key.ToString() ? Color.Primary : Color.Default)">@g.Key.Libelle() : @g.Count()</MudChip>
                 }
             </div>
         }
@@ -87,7 +86,7 @@ else
             {
                 <TemplateColumn T="MaterielRebute" Title="Statut" SortBy="x => x.Statut"><CellTemplate><ChipStatut Statut="context.Item.Statut" /></CellTemplate></TemplateColumn>
             }
-            <TemplateColumn T="MaterielRebute" Title="@(_f.Vue == "attente" ? "En attente depuis" : "Date du rebut")" SortBy="x => x.DateRebut">
+            <TemplateColumn T="MaterielRebute" Title="@(_f.Vue switch { "attente" => "En attente depuis", "perdus" => "Date du vol / perte", "tous" => "Date", _ => "Date du rebut" })" SortBy="x => x.DateRebut">
                 <CellTemplate>@context.Item.DateRebut?.ToString("dd/MM/yyyy")</CellTemplate>
             </TemplateColumn>
             <PropertyColumn Property="x => x.AncienDetenteur" Title="Ancien détenteur" HeaderClass="mobile-cache" CellClass="mobile-cache" />

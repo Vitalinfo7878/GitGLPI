@@ -11,7 +11,7 @@
 <div class="d-flex flex-wrap align-center gap-2 mb-4">
     <MudText Typo="Typo.h4">Inventaire</MudText>
     <MudSpacer />
-    <MudButton Href="/materiel-rebute" Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.DeleteSweep">Matériel rebuté</MudButton>
+    <MudButton Href="/materiel-rebute" Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.DeleteSweep">Matériel rebuté / perdu</MudButton>
     <MudButton Href="/journal-inventaire" Variant="Variant.Text" StartIcon="@Icons.Material.Outlined.History">Journal d'inventaire</MudButton>
     <MudButton Href="/export/inventaire.xlsx" Target="_blank" Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.FileDownload">Export Excel</MudButton>
     @if (_gestionnaire)
@@ -48,12 +48,7 @@
             </MudSelect>
         </MudItem>
         <MudItem xs="6" md="2">
-            <MudSelect T="TypeMateriel?" Value="_type" ValueChanged="v => Filtrer(() => _type = v)" Label="Type" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
-                @foreach (var t in Enum.GetValues<TypeMateriel>())
-                {
-                    <MudSelectItem T="TypeMateriel?" Value="t">@t.Libelle()</MudSelectItem>
-                }
-            </MudSelect>
+            <ChoixTypeMateriel Value="@_type" ValueChanged="v => Filtrer(() => _type = v)" />
         </MudItem>
         <MudItem xs="6" md="2">
             <MudSelect T="StatutMateriel?" Value="_statut" ValueChanged="v => Filtrer(() => _statut = v)" Label="Statut" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
@@ -166,7 +161,8 @@ else
 
     private string? _recherche;
     private string _categorie = "";
-    private TypeMateriel? _type;
+    /// <summary>Type (nom) ou « Ordinateurs » (PC fixes et portables).</summary>
+    private string? _type;
     private StatutMateriel? _statut;
     private string? _region;
     private bool _aChanger;
@@ -266,7 +262,7 @@ else
 
         if (Enum.TryParse<CategoriePc>(_categorie, out var cat)) q = q.Where(l => l.CategoriePc == cat);
         else if (_categorie == "aucune") q = q.Where(l => l.CategoriePc is null && l.Type is TypeMateriel.PcFixe or TypeMateriel.PcPortable);
-        if (_type is { } t) q = q.Where(l => l.Type == t);
+        if (!string.IsNullOrEmpty(_type)) q = q.Where(l => FiltreTypeMateriel.Correspond(_type, l.Type));
         if (_statut is { } s) q = q.Where(l => l.Statut == s);
         else if (_masquerRebut) q = q.Where(l => l.Statut != StatutMateriel.Rebute);
         if (_region is not null) q = q.Where(l => l.Region == _region);
