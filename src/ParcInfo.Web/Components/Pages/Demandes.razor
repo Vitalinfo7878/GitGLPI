@@ -2,6 +2,7 @@
 @attribute [Authorize(Policy = Roles.PolitiqueValidation)]
 @inject IDbContextFactory<ParcDbContext> DbFactory
 @inject NavigationManager Nav
+@inject NavigationDemandes Parcours
 
 <PageTitle>Demandes</PageTitle>
 <div class="d-flex flex-wrap align-center gap-2 mb-4">
@@ -86,5 +87,12 @@ else
         if (!AValider.Any()) _vue = ATraiter.Any() ? "traiter" : "toutes";
     }
 
-    private void Ouvrir(DataGridRowClickEventArgs<Demande> e) => Nav.NavigateTo($"/demandes/{e.Item.IdPublic}");
+    private void Ouvrir(DataGridRowClickEventArgs<Demande> e)
+    {
+        // Liste affichée (onglet et recherche) : parcourue ensuite avec les flèches de la demande
+        var libelle = _vue switch { "valider" => "À valider", "traiter" => "À traiter", "terminees" => "Terminées", "refusees" => "Refusées", _ => "Toutes" }
+            + (string.IsNullOrWhiteSpace(_recherche) ? "" : " (recherche)");
+        Parcours.Definir(Filtrees.Select(d => d.IdPublic), libelle);
+        Nav.NavigateTo($"/demandes/{e.Item.IdPublic}");
+    }
 }

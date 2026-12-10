@@ -8,6 +8,8 @@
 @inject ISnackbar Snackbar
 @inject IDialogService Dialogues
 @inject IJSRuntime JS
+@inject NavigationDemandes Parcours
+@inject NavigationManager Nav
 
 <PageTitle>Demande @(_d?.Numero)</PageTitle>
 
@@ -35,6 +37,23 @@ else
         @if (_d.StatutValidation == StatutValidation.Validee && _d.Priorite == Priorite.Haute)
         {
             <MudChip T="string" Size="Size.Small" Color="Color.Error">Priorité haute</MudChip>
+        }
+        @if (_liste.Count > 1 && _position >= 0)
+        {
+            <MudSpacer />
+            <div class="d-flex align-center gap-1">
+                <MudTooltip Text="Demande précédente">
+                    <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" Variant="Variant.Outlined" Size="Size.Small" aria-label="Demande précédente"
+                                   Disabled="_position == 0" OnClick="() => Aller(-1)" />
+                </MudTooltip>
+                <MudText Typo="Typo.body2" Class="px-2" Style="white-space:nowrap">
+                    Demande <b>@(_position + 1)</b> / @_liste.Count <span style="color:var(--mud-palette-text-secondary)">· @_libelleListe</span>
+                </MudText>
+                <MudTooltip Text="Demande suivante">
+                    <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" Variant="Variant.Outlined" Size="Size.Small" aria-label="Demande suivante"
+                                   Disabled="_position >= _liste.Count - 1" OnClick="() => Aller(1)" />
+                </MudTooltip>
+            </div>
         }
     </div>
 
@@ -484,9 +503,55 @@ else
     protected override async Task OnParametersSetAsync()
     {
         _u = await Courant.ObtenirAsync();
+        // Passage à une autre demande (flèches) : rien ne reste de la précédente
+        if (_idCharge != IdPublic)
+        {
+            _idCharge = IdPublic;
+            (_commentaire, _nouveauMessage, _texteUps, _message) = (null, null, null, null);
+            (_attribuer, _versSite, _siteAttribution, _personneAttribution, _emailAttribution) = (true, true, null, null, null);
+            _motsDePasse = [];
+        }
         _choix = ChoixQuery is "valider" or "refuser" ? ChoixQuery : null;
         await Charger();
+        await ChargerParcours();
         _chargement = false;
+    }
+
+    // --- Passage d'une demande à l'autre ---
+    private Guid _idCharge;
+    private List<Guid> _liste = [];
+    private string _libelleListe = "";
+    private int _position = -1;
+
+    /// <summary>
+    /// Liste parcourue : celle de la page Demandes (onglet et recherche) si la demande en fait partie ;
+    /// sinon les demandes en cours (à valider et à traiter), ou toutes, de la plus ancienne à la plus récente.
+    /// </summary>
+    private async Task ChargerParcours()
+    {
+        (_liste, _position) = ([], -1);
+        if (_d is null || !_u!.VoitToutesLesDemandes) return;
+        if (Parcours.Ids.Contains(IdPublic))
+        {
+            (_liste, _libelleListe) = (Parcours.Ids.ToList(), Parcours.Libelle);
+        }
+        else
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var toutes = await db.Demandes.AsNoTracking().OrderBy(d => d.CreeLe).ThenBy(d => d.Numero)
+                .Select(d => new { d.IdPublic, d.StatutValidation, d.StatutRealisation }).ToListAsync();
+            var enCours = toutes.Where(d => d.StatutValidation == StatutValidation.EnAttente
+                || (d.StatutValidation == StatutValidation.Validee && d.StatutRealisation is not (StatutRealisation.Realisee or StatutRealisation.Annulee)))
+                .Select(d => d.IdPublic).ToList();
+            (_liste, _libelleListe) = enCours.Contains(IdPublic) ? (enCours, "En cours") : (toutes.Select(d => d.IdPublic).ToList(), "Toutes");
+        }
+        _position = _liste.IndexOf(IdPublic);
+    }
+
+    private void Aller(int sens)
+    {
+        var i = _position + sens;
+        if (i >= 0 && i < _liste.Count) Nav.NavigateTo($"/demandes/{_liste[i]}");
     }
 
     private async Task Charger()

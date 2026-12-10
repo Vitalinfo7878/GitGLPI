@@ -113,6 +113,7 @@ builder.Services.AddSingleton<GenerateurFiche>();
 builder.Services.AddScoped<ServiceNotifications>();
 builder.Services.AddScoped<ServiceMouvements>();
 builder.Services.AddScoped<ServiceDemandes>();
+builder.Services.AddScoped<NavigationDemandes>();
 builder.Services.AddHostedService<RelanceDemandes>();
 builder.Services.AddScoped<ServiceTickets>();
 builder.Services.AddScoped<ServiceRapatriements>();
