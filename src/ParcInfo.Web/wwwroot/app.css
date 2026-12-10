@@ -107,3 +107,11 @@
 .tuile-kpi .valeur { font-size: 1.9rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--mud-palette-text-primary); }
 .tuile-kpi .unite { font-size: .9rem; font-weight: 500; margin-left: 3px; color: var(--mud-palette-text-secondary); }
 .tuile-kpi .ecart { font-size: .75rem; color: var(--mud-palette-text-secondary); margin-top: 2px; }
+
+/* Menu : nombre d'éléments à traiter dans une bulle */
+.lien-menu { display: flex; align-items: center; gap: 8px; width: 100%; }
+.bulle-menu {
+    margin-left: auto; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 11px;
+    background: var(--mud-palette-primary); color: var(--mud-palette-primary-text);
+    font-size: 12px; font-weight: 600; line-height: 22px; text-align: center; flex-shrink: 0;
+}

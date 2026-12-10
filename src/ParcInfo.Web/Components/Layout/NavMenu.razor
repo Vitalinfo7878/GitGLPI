@@ -1,3 +1,8 @@
+@implements IDisposable
+@inject IDbContextFactory<ParcDbContext> DbFactory
+@inject UtilisateurCourant Courant
+@inject NavigationManager Nav
+
 <MudNavMenu Class="pt-2">
     <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Outlined.Dashboard">Accueil</MudNavLink>
     <AuthorizeView Policy="@Roles.PolitiqueSalarie">
@@ -10,15 +15,21 @@
     <AuthorizeView Policy="@Roles.PolitiqueTickets">
         <MudDivider Class="my-2" />
         <MudText Typo="Typo.overline" Class="px-4 menu-section">Tickets</MudText>
-        <MudNavLink Href="/tickets" Match="NavLinkMatch.All" Icon="@Icons.Material.Outlined.ConfirmationNumber">Tickets à traiter</MudNavLink>
-        <MudNavLink Href="/rapatriements" Icon="@Icons.Material.Outlined.AssignmentReturn">Rapatriements</MudNavLink>
+        <MudNavLink Href="/tickets" Match="NavLinkMatch.All" Icon="@Icons.Material.Outlined.ConfirmationNumber">
+            <span class="lien-menu">Tickets à traiter @Bulle(_tickets, "ticket(s) ouvert(s)")</span>
+        </MudNavLink>
+        <MudNavLink Href="/rapatriements" Icon="@Icons.Material.Outlined.AssignmentReturn">
+            <span class="lien-menu">Rapatriements @Bulle(_rapatriements, "rapatriement(s) en cours")</span>
+        </MudNavLink>
         <MudNavLink Href="/tickets/solutions" Icon="@Icons.Material.Outlined.TipsAndUpdates">Solutions</MudNavLink>
         <MudNavLink Href="/tickets/analyse" Icon="@Icons.Material.Outlined.Insights">Analyse des tickets</MudNavLink>
     </AuthorizeView>
     <AuthorizeView Policy="@Roles.PolitiqueValidation">
         <MudDivider Class="my-2" />
         <MudText Typo="Typo.overline" Class="px-4 menu-section">Demandes</MudText>
-        <MudNavLink Href="/demandes" Match="NavLinkMatch.All" Icon="@Icons.Material.Outlined.FactCheck">Demandes à valider / traiter</MudNavLink>
+        <MudNavLink Href="/demandes" Match="NavLinkMatch.All" Icon="@Icons.Material.Outlined.FactCheck">
+            <span class="lien-menu">Demandes à valider / traiter @Bulle(_demandes, _detailDemandes)</span>
+        </MudNavLink>
     </AuthorizeView>
     <AuthorizeView Policy="@Roles.PolitiqueInventaire">
         @if (!context.User.IsInRole(Roles.Gestionnaire))
@@ -57,3 +68,66 @@
         <MudNavLink Href="/synchronisation-organisation" Icon="@Icons.Material.Outlined.AccountTree">Synchronisation organisation</MudNavLink>
     </AuthorizeView>
 </MudNavMenu>
+
+@code {
+    // Nombres à traiter affichés dans des bulles ; recalculés à chaque changement de page et toutes les minutes
+    private int _tickets, _rapatriements, _demandes;
+    private string _detailDemandes = "";
+    private Timer? _minuteur;
+    private int _enCours;
+
+    private static RenderFragment Bulle(int nombre, string titre) => b =>
+    {
+        if (nombre <= 0) return;
+        b.OpenElement(0, "span");
+        b.AddAttribute(1, "class", "bulle-menu");
+        b.AddAttribute(2, "title", $"{nombre} {titre}");
+        b.AddContent(3, nombre > 99 ? "99+" : nombre.ToString());
+        b.CloseElement();
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        Nav.LocationChanged += Rafraichir;
+        _minuteur = new Timer(_ => Rafraichir(null, null), null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
+        await CompterAsync();
+    }
+
+    private void Rafraichir(object? _, LocationChangedEventArgs? __) => _ = InvokeAsync(async () =>
+    {
+        await CompterAsync();
+        StateHasChanged();
+    });
+
+    private async Task CompterAsync()
+    {
+        if (Interlocked.Exchange(ref _enCours, 1) == 1) return;
+        try
+        {
+            var u = await Courant.ObtenirAsync();
+            if (!u.EstAdminTickets && !u.EstGestionnaire && !u.EstValideur) return;
+            await using var db = await DbFactory.CreateDbContextAsync();
+            if (u.EstAdminTickets)
+            {
+                _tickets = await db.Tickets.CountAsync(t => !t.Interne && t.Statut != StatutTicket.Resolu && t.Statut != StatutTicket.Clos);
+                _rapatriements = await db.Tickets.CountAsync(t => t.Interne && t.Statut != StatutTicket.Resolu && t.Statut != StatutTicket.Clos);
+            }
+            var aValider = u.EstValideur ? await db.Demandes.CountAsync(d => d.StatutValidation == StatutValidation.EnAttente) : 0;
+            var aTraiter = u.EstGestionnaire
+                ? await db.Demandes.CountAsync(d => d.StatutValidation == StatutValidation.Validee
+                    && d.StatutRealisation != StatutRealisation.Realisee && d.StatutRealisation != StatutRealisation.Annulee)
+                : 0;
+            _demandes = aValider + aTraiter;
+            _detailDemandes = string.Join(", ", new[] { u.EstGestionnaire ? $"{aTraiter} à traiter" : null, u.EstValideur ? $"{aValider} à valider" : null }.OfType<string>())
+                .Insert(0, "demande(s) : ");
+        }
+        catch (Exception) { /* compteurs indicatifs : sans effet sur le menu */ }
+        finally { Interlocked.Exchange(ref _enCours, 0); }
+    }
+
+    public void Dispose()
+    {
+        Nav.LocationChanged -= Rafraichir;
+        _minuteur?.Dispose();
+    }
+}
