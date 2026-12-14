@@ -344,6 +344,33 @@ public sealed class ServiceDemandes(
     }
 
     /// <summary>
+    /// Annule la réalisation (ou l'annulation) d'une demande terminée par erreur : elle repasse « En cours ».
+    /// L'envoi noté et la fiche d'attribution programmée (pas encore partie) sont effacés, pour pouvoir refaire « Envoyer ».
+    /// Les mails déjà envoyés ne sont pas rappelés ; le matériel et ses mouvements ne changent pas.
+    /// </summary>
+    public async Task<ResultatDemande> AnnulerRealisationAsync(int id, string? motif, Utilisateur u, CancellationToken ct = default)
+    {
+        if (!u.EstGestionnaire) throw new ErreurMetier("Réservé au service informatique.");
+        if (motif?.Trim().Length > 500) throw new ErreurMetier("Motif trop long (500 caractères maximum).");
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var d = await db.Demandes.FirstAsync(x => x.Id == id, ct);
+        if (d.StatutRealisation is not (StatutRealisation.Realisee or StatutRealisation.Annulee))
+            throw new ErreurMetier("Cette demande n'est ni réalisée ni annulée.");
+        var maintenant = DateTime.UtcNow;
+        var avant = d.StatutRealisation;
+        d.StatutRealisation = StatutRealisation.EnCours;
+        d.RealiseeLe = null;
+        d.EnvoiNotifieLe = null;
+        if (d.FicheAttributionEnvoyeeLe is null) (d.FicheAttributionPrevueLe, d.FicheAttributionAlerteLe) = (null, null);
+        d.ModifieLe = maintenant;
+        var texte = $"{avant.Libelle()} annulée{(Vide(motif) is { } m ? $" : {m}" : "")} : la demande repasse « En cours »";
+        db.Journal.Add(new Journal { Date = maintenant, Utilisateur = u.Signature, Action = "Réalisation annulée", Details = $"n° {d.Numero} : {texte}" });
+        await ServiceTickets.NoterSurTicketsDeLaDemandeAsync(db, d.Id, u, maintenant, $"Demande n° {d.Numero} : {texte}.", fermer: false, ct);
+        await db.SaveChangesAsync(ct);
+        return new ResultatDemande(d, null);
+    }
+
+    /// <summary>
     /// Reprise des demandes restées « En cours d'envoi » (ancien fonctionnement, avant que « Envoyer » ne termine la demande) :
     /// passées « Réalisée » à la date de l'envoi. Renvoie le nombre de demandes reprises.
     /// </summary>

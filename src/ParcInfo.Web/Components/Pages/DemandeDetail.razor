@@ -316,6 +316,15 @@ else
                                     </MudText>
                                 </MudItem>
                             }
+                            @if (_d.StatutRealisation is StatutRealisation.Realisee or StatutRealisation.Annulee)
+                            {
+                                <MudItem xs="12" Class="@(_d.EnvoiNotifieLe is null ? "pt-3" : "")" Style="@(_d.EnvoiNotifieLe is null ? "border-top:1px solid var(--mud-palette-lines-default)" : "")">
+                                    <MudButton Variant="Variant.Outlined" Color="Color.Warning" StartIcon="@Icons.Material.Outlined.Undo" OnClick="AnnulerRealisation" Disabled="_envoi">
+                                        Annuler la @(_d.StatutRealisation == StatutRealisation.Realisee ? "réalisation" : "clôture")
+                                    </MudButton>
+                                    <MudText Typo="Typo.caption" Class="d-block mt-1">En cas d'erreur : la demande repasse « En cours » et pourra être de nouveau envoyée ou terminée.</MudText>
+                                </MudItem>
+                            }
                             @if (_d.FicheAttributionPrevueLe is { } prevue)
                             {
                                 <MudItem xs="12">
@@ -681,6 +690,26 @@ else
     }
 
     /// <summary>Demande sans matériel de l'inventaire : terminée sans attribution (mail « réalisée » au demandeur).</summary>
+    private async Task AnnulerRealisation()
+    {
+        var fiche = _d!.FicheAttributionPrevueLe is not null && _d.FicheAttributionEnvoyeeLe is null;
+        var ok = await Dialogues.ShowMessageBoxAsync($"Annuler la {(_d.StatutRealisation == StatutRealisation.Realisee ? "réalisation" : "clôture")} ?",
+            "La demande repasse « En cours »." + (_d.EnvoiNotifieLe is null ? "" : " L'envoi noté est effacé : « Envoyer » sera de nouveau possible.")
+            + (fiche ? " L'envoi programmé de la fiche d'attribution est annulé." : "")
+            + " Les mails déjà envoyés au demandeur ne sont pas rappelés ; le matériel attribué et ses mouvements ne changent pas.",
+            yesText: "Annuler la réalisation", cancelText: "Ne rien faire");
+        if (ok != true) return;
+        _envoi = true;
+        try
+        {
+            await Service.AnnulerRealisationAsync(_d.Id, null, _u!);
+            Snackbar.Add("La demande repasse « En cours ».", Severity.Success);
+            await Charger();
+        }
+        catch (ErreurMetier ex) { Snackbar.Add(ex.Message, Severity.Error); }
+        finally { _envoi = false; }
+    }
+
     private async Task Terminer()
     {
         var ok = await Dialogues.ShowMessageBoxAsync("Terminer la demande ?",

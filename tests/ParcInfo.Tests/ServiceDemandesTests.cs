@@ -240,6 +240,38 @@ public sealed class ServiceDemandesTests : IDisposable
         Assert.False(await db.Courriels.AnyAsync(c => c.Sujet.Contains("réalisée"))); // pas de second mail au demandeur
     }
 
+    [Fact]
+    public async Task Realisation_annulee_en_cas_d_erreur_puis_renvoyee()
+    {
+        var d = (await _service.CreerAsync(Complet(), Salarie)).Demande;
+        await _service.DeciderAsync(d.IdPublic, true, null, Valideur);
+        await Assert.ThrowsAsync<ErreurMetier>(() => _service.AnnulerRealisationAsync(d.Id, null, Informatique)); // pas encore réalisée
+        await using (var ajout = _fabrique.CreateDbContext())
+        {
+            ajout.Materiels.Add(new Materiel { NumInterne = "PO0100", Type = TypeMateriel.PcPortable, Statut = StatutMateriel.Attribue });
+            await ajout.SaveChangesAsync();
+        }
+        await _service.MettreAJourTraitementAsync(d.Id, Priorite.Normale, StatutRealisation.EnCours, null, Informatique, materiels: ["PO0100"]);
+        await _service.NotifierEnvoiAsync(d.Id, Informatique);
+
+        await Assert.ThrowsAsync<ErreurMetier>(() => _service.AnnulerRealisationAsync(d.Id, null, Valideur)); // réservé à l'informatique
+        var r = await _service.AnnulerRealisationAsync(d.Id, "envoyée par erreur", Informatique);
+        Assert.Equal(StatutRealisation.EnCours, r.Demande.StatutRealisation);
+        Assert.Null(r.Demande.RealiseeLe);
+        Assert.Null(r.Demande.EnvoiNotifieLe);
+        Assert.Null(r.Demande.FicheAttributionPrevueLe); // fiche d'attribution pas encore partie : envoi annulé
+        await using (var db = _fabrique.CreateDbContext())
+        {
+            Assert.Contains("envoyée par erreur", (await db.Journal.SingleAsync(j => j.Action == "Réalisation annulée")).Details);
+            Assert.Equal(1, await db.DemandesMateriels.CountAsync(x => x.DemandeId == d.Id)); // le matériel reste rattaché
+        }
+
+        // Elle peut de nouveau être envoyée
+        var renvoi = await _service.NotifierEnvoiAsync(d.Id, Informatique);
+        Assert.Equal(StatutRealisation.Realisee, renvoi.Demande.StatutRealisation);
+        Assert.NotNull(renvoi.Demande.FicheAttributionPrevueLe);
+    }
+
     [Theory]
     [InlineData("2026-10-30", 2, "2026-11-03")] // vendredi + 2 : lundi 2, mardi 3 (week-end)
     [InlineData("2026-11-10", 2, "2026-11-13")] // mardi + 2 : le 11 novembre est férié
