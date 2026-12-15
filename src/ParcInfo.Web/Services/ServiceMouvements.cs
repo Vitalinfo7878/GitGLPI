@@ -132,7 +132,6 @@ public sealed class ServiceMouvements(
             if (lignes.Count > 0) manquants.Add($"{libelle} (ligne {string.Join(", ", lignes)})");
         }
         Lignes("le nom du PC", n => n.EstUnPc && string.IsNullOrWhiteSpace(n.NumInterne));
-        Lignes("PC Enrôlé ou PC Site", n => n.EstUnPc && n.CategoriePc is null);
         Lignes("le n° de série", n => string.IsNullOrWhiteSpace(n.NumSerie));
         Lignes("le n° de facture", n => string.IsNullOrWhiteSpace(n.NumFacture));
         if (manquants.Count > 0) throw new ErreurMetier($"À renseigner : {string.Join(" ; ", manquants)}.");
@@ -311,6 +310,8 @@ public sealed class ServiceMouvements(
             {
                 m.SiteId = site?.Id;
                 m.PersonneId = personne?.Id;
+                // Catégorie du PC selon son détenteur : PC Site pour un site, PC Enrôlé pour une personne
+                if (m.EstUnPc) m.CategoriePc = site is not null ? CategoriePc.Site : CategoriePc.Enrole;
                 m.RegionId = site?.RegionId ?? personne?.RegionId ?? m.RegionId;
             }
             else

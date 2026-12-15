@@ -52,17 +52,7 @@ else
                         </MudSelect>
                         <MudTextField T="string" MaxLength="400" Value="m.NumInterne" ValueChanged="v => SaisirNumero(m, v)" Label="@(m.EstUnPc ? "Nom du PC *" : "N° interne")" Variant="Variant.Outlined" Margin="Margin.Dense"
                                       HelperText="@(_proposes.Contains(m) ? "proposé (suite de la numérotation)" : null)" />
-                        @if (m.EstUnPc)
-                        {
-                            <MudSelect T="CategoriePc?" @bind-Value="m.CategoriePc" Label="Catégorie *" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                       Error="@(_verifie && m.CategoriePc is null)" ErrorText="Enrôlé ou Site ?">
-                                @foreach (var c in Enum.GetValues<CategoriePc>()) { <MudSelectItem T="CategoriePc?" Value="c">@c.Libelle()</MudSelectItem> }
-                            </MudSelect>
-                        }
-                        else
-                        {
-                            <div class="mobile-cache"></div>
-                        }
+                        @* Catégorie PC (Site / Enrôlé) : renseignée à l'attribution, selon le détenteur *@
                         <ChampModele @bind-Value="m.Modele" Type="m.Type" />
                         <MudTextField MaxLength="400" @bind-Value="m.NumSerie" Label="N° de série *" Variant="Variant.Outlined" Margin="Margin.Dense" />
                         <MudTextField MaxLength="400" @bind-Value="m.NumFacture" Label="N° facture *" Variant="Variant.Outlined" Margin="Margin.Dense" />
@@ -147,7 +137,7 @@ else
 
     private async Task Dupliquer(NouveauMateriel m)
     {
-        var copie = new NouveauMateriel { Type = m.Type, Modele = m.Modele, Configuration = m.Configuration, NumFacture = m.NumFacture, CategoriePc = m.CategoriePc };
+        var copie = new NouveauMateriel { Type = m.Type, Modele = m.Modele, Configuration = m.Configuration, NumFacture = m.NumFacture };
         _d.Materiels.Add(copie);
         _proposes.Add(copie);
         await ProposerNumeros();
@@ -157,7 +147,7 @@ else
     private async Task AjouterLigne()
     {
         var precedente = _d.Materiels.LastOrDefault();
-        var ligne = new NouveauMateriel { Type = precedente?.Type ?? TypeMateriel.PcPortable, NumFacture = precedente?.NumFacture, CategoriePc = precedente?.CategoriePc };
+        var ligne = new NouveauMateriel { Type = precedente?.Type ?? TypeMateriel.PcPortable, NumFacture = precedente?.NumFacture };
         _d.Materiels.Add(ligne);
         _proposes.Add(ligne);
         await ProposerNumeros();
