@@ -5,6 +5,7 @@
 @inject ServiceMouvements Mouvements
 @inject UtilisateurCourant Courant
 @inject ISnackbar Snackbar
+@inject IDialogService Dialogues
 
 <PageTitle>Inventaire</PageTitle>
 
@@ -26,6 +27,10 @@
         }
         <MudMenuItem OnClick="() => DefinirCategorie(null)">Non renseignée</MudMenuItem>
     </MudMenu>
+    <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Outlined.DeleteForever" Class="mobile-cache"
+               Disabled="@(_selection.Count == 0 || _suppression)" OnClick="SupprimerSelection">
+        Supprimer@(_selection.Count > 0 ? $" ({_selection.Count})" : "")
+    </MudButton>
     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.SwapHoriz" Class="mobile-cache"
                Disabled="_selection.Count == 0" OnClick="NouveauMouvement">
         Mouvement@(_selection.Count > 0 ? $" ({_selection.Count})" : "")
@@ -284,6 +289,39 @@ else
             Appliquer();
         }
         catch (ErreurMetier ex) { Snackbar.Add(ex.Message, Severity.Error); }
+    }
+
+    private bool _suppression;
+
+    /// <summary>Suppression définitive des matériels sélectionnés (doublons, saisies en erreur), restaurable depuis le journal d'inventaire.</summary>
+    private async Task SupprimerSelection()
+    {
+        var choix = _selection.OrderBy(l => l.NumInterne).ToList();
+        var liste = string.Join(", ", choix.Take(15).Select(l => l.NumInterne)) + (choix.Count > 15 ? $" et {choix.Count - 15} autre(s)" : "");
+        var ok = await Dialogues.ShowMessageBoxAsync($"Supprimer définitivement {choix.Count} matériel(s) ?",
+            $"{liste} : supprimés du parc avec leurs mouvements. Les fiches PDF déjà émises sont conservées. "
+            + "Chaque suppression peut être annulée depuis le journal d'inventaire (« Restaurer »). "
+            + "Pour un matériel hors service, préférez le mouvement « Mise au rebut », qui garde l'historique.",
+            yesText: "Supprimer définitivement", cancelText: "Annuler");
+        if (ok != true) return;
+        _suppression = true;
+        var u = await Courant.ObtenirAsync();
+        var supprimes = new List<int>();
+        var erreurs = new List<string>();
+        try
+        {
+            foreach (var l in choix)
+            {
+                try { await Mouvements.SupprimerMaterielAsync(l.Id, u); supprimes.Add(l.Id); }
+                catch (ErreurMetier ex) { erreurs.Add($"{l.NumInterne} : {ex.Message}"); }
+            }
+        }
+        finally { _suppression = false; }
+        _tous = _tous!.Where(l => !supprimes.Contains(l.Id)).ToList();
+        _selection = [];
+        Appliquer();
+        if (supprimes.Count > 0) Snackbar.Add($"{supprimes.Count} matériel(s) supprimé(s) définitivement.", Severity.Success);
+        foreach (var e in erreurs) Snackbar.Add(e, Severity.Error);
     }
 
     private void NouveauMouvement() =>
