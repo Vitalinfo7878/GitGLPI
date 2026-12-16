@@ -38,23 +38,8 @@ else
         {
             <MudChip T="string" Size="Size.Small" Color="Color.Error">Priorité haute</MudChip>
         }
-        @if (_liste.Count > 1 && _position >= 0)
-        {
-            <MudSpacer />
-            <div class="d-flex align-center gap-1">
-                <MudTooltip Text="Demande précédente">
-                    <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" Variant="Variant.Outlined" Size="Size.Small" aria-label="Demande précédente"
-                                   Disabled="_position == 0" OnClick="() => Aller(-1)" />
-                </MudTooltip>
-                <MudText Typo="Typo.body2" Class="px-2" Style="white-space:nowrap">
-                    Demande <b>@(_position + 1)</b> / @_liste.Count <span style="color:var(--mud-palette-text-secondary)">· @_libelleListe</span>
-                </MudText>
-                <MudTooltip Text="Demande suivante">
-                    <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" Variant="Variant.Outlined" Size="Size.Small" aria-label="Demande suivante"
-                                   Disabled="_position >= _liste.Count - 1" OnClick="() => Aller(1)" />
-                </MudTooltip>
-            </div>
-        }
+        <MudSpacer />
+        <FlechesParcours Nom="Demande" Accord="e" Position="_position" Total="_liste.Count" Libelle="@_libelleListe" Aller="Aller" />
     </div>
 
     <MudGrid Spacing="3">

@@ -5,6 +5,8 @@
 @inject UtilisateurCourant Courant
 @inject ISnackbar Snackbar
 @inject IDialogService Dialogues
+@inject NavigationRapatriements Parcours
+@inject NavigationManager Nav
 
 <PageTitle>Rapatriement @(_t?.Numero)</PageTitle>
 
@@ -25,6 +27,8 @@ else
     <div class="d-flex flex-wrap align-center gap-3 mb-1">
         <MudText Typo="Typo.h4">Rapatriement n° @_t.Numero</MudText>
         <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@(etat == "En cours" ? Color.Warning : etat == "Rapatrié" ? Color.Success : Color.Default)">@etat</MudChip>
+        <MudSpacer />
+        <FlechesParcours Nom="Rapatriement" Position="_position" Total="_liste.Count" Libelle="@_libelleListe" Aller="Aller" />
     </div>
     <MudText Class="mb-4" Style="color:var(--mud-palette-text-secondary)">
         Ancien matériel à récupérer@(_t.Demande is { } d0 ? $" après la demande n° {d0.Numero}" : "") · ouvert le @_t.CreeLe.ToLocalTime().ToString("dd/MM/yyyy")
@@ -213,8 +217,48 @@ else
     protected override async Task OnParametersSetAsync()
     {
         _u = await Courant.ObtenirAsync();
+        // Passage à un autre rapatriement (flèches) : rien ne reste du précédent
+        if (_idCharge != Id)
+        {
+            _idCharge = Id;
+            (_choixMateriel, _commentaire, _commentaireRetour, _entree) = (null, null, null, true);
+            (_type, _jour, _jourRetour) = (SuiviRapatriement.RelanceTelephone, DateOnly.FromDateTime(DateTime.Today), DateOnly.FromDateTime(DateTime.Today));
+        }
         await Charger();
+        await ChargerParcours();
         _chargement = false;
+    }
+
+    // --- Passage d'un rapatriement à l'autre ---
+    private int _idCharge;
+    private List<int> _liste = [];
+    private string _libelleListe = "";
+    private int _position = -1;
+
+    /// <summary>
+    /// Liste parcourue : celle de la page Rapatriements (onglet et recherche) si ce rapatriement en fait partie ;
+    /// sinon les rapatriements en cours, ou tous, du plus ancien au plus récent.
+    /// </summary>
+    private async Task ChargerParcours()
+    {
+        (_liste, _position) = ([], -1);
+        if (_t is null) return;
+        if (Parcours.Ids.Contains(Id)) (_liste, _libelleListe) = (Parcours.Ids.ToList(), Parcours.Libelle);
+        else
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var tous = await db.Tickets.AsNoTracking().Where(t => t.Interne).OrderBy(t => t.Numero)
+                .Select(t => new { t.Id, Ouvert = t.Statut != StatutTicket.Resolu && t.Statut != StatutTicket.Clos }).ToListAsync();
+            var enCours = tous.Where(t => t.Ouvert).Select(t => t.Id).ToList();
+            (_liste, _libelleListe) = enCours.Contains(Id) ? (enCours, "En cours") : (tous.Select(t => t.Id).ToList(), "Tous");
+        }
+        _position = _liste.IndexOf(Id);
+    }
+
+    private void Aller(int sens)
+    {
+        var i = _position + sens;
+        if (i >= 0 && i < _liste.Count) Nav.NavigateTo($"/rapatriements/{_liste[i]}");
     }
 
     private async Task Charger() => _t = await Service.ChargerAsync(Id, _u!);

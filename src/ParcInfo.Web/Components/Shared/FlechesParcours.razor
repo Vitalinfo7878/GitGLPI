@@ -1,0 +1,29 @@
+@* Flèches précédent / suivant et compteur (« Demande 3 / 15 · À traiter ») pour passer d'un élément d'une liste au suivant *@
+@if (Total > 1 && Position >= 0)
+{
+    <div class="d-flex align-center gap-1">
+        <MudTooltip Text="@($"{Nom} précédent{Accord}")">
+            <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" Variant="Variant.Outlined" Size="Size.Small" aria-label="@($"{Nom} précédent{Accord}")"
+                           Disabled="Position == 0" OnClick="() => Aller.InvokeAsync(-1)" />
+        </MudTooltip>
+        <MudText Typo="Typo.body2" Class="px-2" Style="white-space:nowrap">
+            @Nom <b>@(Position + 1)</b> / @Total <span style="color:var(--mud-palette-text-secondary)">· @Libelle</span>
+        </MudText>
+        <MudTooltip Text="@($"{Nom} suivant{Accord}")">
+            <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" Variant="Variant.Outlined" Size="Size.Small" aria-label="@($"{Nom} suivant{Accord}")"
+                           Disabled="Position >= Total - 1" OnClick="() => Aller.InvokeAsync(1)" />
+        </MudTooltip>
+    </div>
+}
+
+@code {
+    /// <summary>« Demande », « Rapatriement »…</summary>
+    [Parameter, EditorRequired] public string Nom { get; set; } = "";
+    /// <summary>Accord de « précédent / suivant » : « e » pour un nom féminin.</summary>
+    [Parameter] public string Accord { get; set; } = "";
+    [Parameter] public int Position { get; set; } = -1;
+    [Parameter] public int Total { get; set; }
+    [Parameter] public string Libelle { get; set; } = "";
+    /// <summary>Appelé avec -1 (précédent) ou 1 (suivant).</summary>
+    [Parameter] public EventCallback<int> Aller { get; set; }
+}

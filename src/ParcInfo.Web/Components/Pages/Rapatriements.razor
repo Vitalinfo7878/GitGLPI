@@ -2,6 +2,7 @@
 @attribute [Authorize(Policy = Roles.PolitiqueTickets)]
 @inject IDbContextFactory<ParcDbContext> DbFactory
 @inject NavigationManager Nav
+@inject NavigationRapatriements Parcours
 
 <PageTitle>Rapatriements</PageTitle>
 <MudText Typo="Typo.h4" Class="mb-1">Rapatriements de matériel</MudText>
@@ -107,5 +108,12 @@ else
 
     private static IEnumerable<TicketMessage> Relances(Ticket t) => t.Messages.Where(x => ServiceRapatriements.EstRelance(x.Suivi)).OrderByDescending(x => x.Date);
 
-    private void Ouvrir(DataGridRowClickEventArgs<Ticket> e) => Nav.NavigateTo($"/rapatriements/{e.Item.Id}");
+    private void Ouvrir(DataGridRowClickEventArgs<Ticket> e)
+    {
+        // Liste affichée (onglet et recherche) : parcourue ensuite avec les flèches du rapatriement
+        var libelle = _vue switch { "encours" => "En cours", "termines" => "Terminés", _ => "Tous" }
+            + (string.IsNullOrWhiteSpace(_recherche) ? "" : " (recherche)");
+        Parcours.Definir(Filtres.Select(t => t.Id), libelle);
+        Nav.NavigateTo($"/rapatriements/{e.Item.Id}");
+    }
 }
