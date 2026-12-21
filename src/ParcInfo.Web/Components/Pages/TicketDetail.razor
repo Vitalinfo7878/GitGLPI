@@ -4,6 +4,7 @@
 @inject UtilisateurCourant Courant
 @inject ISnackbar Snackbar
 @inject NavigationManager Nav
+@inject NavigationTickets Parcours
 
 <PageTitle>Ticket @(_t?.Numero)</PageTitle>
 
@@ -22,6 +23,8 @@ else
         <MudText Typo="Typo.h4">Ticket n° @_t.Numero</MudText>
         <ChipTicket Statut="_t.Statut" />
         @if (_u.EstAdminTickets) { <ChipTicket Priorite="_t.Priorite" /> }
+        <MudSpacer />
+        <FlechesParcours Nom="Ticket" Position="_position" Total="_liste.Count" Libelle="@_libelleListe" Aller="Aller" />
     </div>
     <MudText Typo="Typo.h6" Class="mb-4" Style="font-weight:400">@_t.Titre</MudText>
     @if (_t.Interne)
@@ -321,6 +324,13 @@ else
     protected override async Task OnParametersSetAsync()
     {
         _u = await Courant.ObtenirAsync();
+        // Passage à un autre ticket (flèches) : rien ne reste du précédent
+        if (_idCharge != Id)
+        {
+            _idCharge = Id;
+            (_message, _interne, _note, _avis) = (null, false, 0, null);
+            _photosMessage = [];
+        }
         await Charger();
         // Rapatriement (ticket interne) : suivi dédié
         if (_t is { Interne: true } && _u.EstAdminTickets)
@@ -328,7 +338,41 @@ else
             Nav.NavigateTo($"/rapatriements/{_t.Id}", replace: true);
             return;
         }
+        await ChargerParcours();
         _chargement = false;
+    }
+
+    // --- Passage d'un ticket à l'autre (service informatique) ---
+    private int _idCharge;
+    private List<int> _liste = [];
+    private string _libelleListe = "";
+    private int _position = -1;
+
+    /// <summary>
+    /// Liste parcourue : celle de la page Tickets (onglet, catégorie et recherche) si ce ticket en fait partie ;
+    /// sinon les tickets ouverts, ou tous, dans l'ordre de la page Tickets (priorité, puis du plus récent au plus ancien).
+    /// </summary>
+    private async Task ChargerParcours()
+    {
+        (_liste, _position) = ([], -1);
+        if (_t is null || !_u!.EstAdminTickets) return;
+        if (Parcours.Ids.Contains(Id)) (_liste, _libelleListe) = (Parcours.Ids.ToList(), Parcours.Libelle);
+        else
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var tous = (await db.Tickets.AsNoTracking().Where(t => !t.Interne).Select(t => new { t.Id, t.Numero, t.Statut, t.Priorite }).ToListAsync())
+                .Select(t => (t.Id, t.Numero, t.Priorite, Ouvert: t.Statut is not (StatutTicket.Resolu or StatutTicket.Clos)))
+                .OrderByDescending(t => t.Ouvert).ThenByDescending(t => t.Ouvert ? (int)t.Priorite : 0).ThenByDescending(t => t.Numero).ToList();
+            var ouverts = tous.Where(t => t.Ouvert).Select(t => t.Id).ToList();
+            (_liste, _libelleListe) = ouverts.Contains(Id) ? (ouverts, "Ouverts") : (tous.Select(t => t.Id).ToList(), "Tous");
+        }
+        _position = _liste.IndexOf(Id);
+    }
+
+    private void Aller(int sens)
+    {
+        var i = _position + sens;
+        if (i >= 0 && i < _liste.Count) Nav.NavigateTo($"/tickets/{_liste[i]}");
     }
 
     private async Task Charger()

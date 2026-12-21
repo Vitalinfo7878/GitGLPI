@@ -3,6 +3,7 @@
 @inject IDbContextFactory<ParcDbContext> DbFactory
 @inject UtilisateurCourant Courant
 @inject NavigationManager Nav
+@inject NavigationTickets Parcours
 
 <PageTitle>Tickets</PageTitle>
 <div class="d-flex flex-wrap align-center gap-2 mb-4">
@@ -91,5 +92,12 @@ else
         if (_tickets.Any(t => t.Statut == StatutTicket.Nouveau)) _vue = "nouveaux";
     }
 
-    private void Ouvrir(DataGridRowClickEventArgs<Ticket> e) => Nav.NavigateTo($"/tickets/{e.Item.Id}");
+    private void Ouvrir(DataGridRowClickEventArgs<Ticket> e)
+    {
+        // Liste affichée (onglet, catégorie et recherche) : parcourue ensuite avec les flèches du ticket
+        var libelle = _vue switch { "nouveaux" => "À prendre en charge", "ouverts" => "Ouverts", "moi" => "Mes tickets", _ => "Tous" }
+            + (_categorie is { } c ? $" · {c.Libelle()}" : "") + (string.IsNullOrWhiteSpace(_recherche) ? "" : " (recherche)");
+        Parcours.Definir(Filtres.Select(t => t.Id), libelle);
+        Nav.NavigateTo($"/tickets/{e.Item.Id}");
+    }
 }

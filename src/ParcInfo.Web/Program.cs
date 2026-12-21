@@ -115,6 +115,7 @@ builder.Services.AddScoped<ServiceMouvements>();
 builder.Services.AddScoped<ServiceDemandes>();
 builder.Services.AddScoped<NavigationDemandes>();
 builder.Services.AddScoped<NavigationRapatriements>();
+builder.Services.AddScoped<NavigationTickets>();
 builder.Services.AddHostedService<RelanceDemandes>();
 builder.Services.AddScoped<ServiceTickets>();
 builder.Services.AddScoped<ServiceRapatriements>();
