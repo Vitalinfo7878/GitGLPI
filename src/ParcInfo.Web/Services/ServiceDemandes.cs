@@ -306,6 +306,51 @@ public sealed class ServiceDemandes(
     }
 
     /// <summary>
+    /// Réouvre une demande refusée (par erreur, ou à revoir) : elle repasse « En attente de validation » et les valideurs
+    /// reçoivent de nouveau les boutons Valider / Refuser. Le refus précédent reste dans les échanges internes ;
+    /// les rapatriements fermés par ce refus sont rouverts.
+    /// </summary>
+    public async Task<ResultatDemande> ReouvrirAsync(Guid idPublic, string? motif, Utilisateur u, CancellationToken ct = default)
+    {
+        if (!u.EstValideur && !u.EstGestionnaire) throw new ErreurMetier("Réservé aux valideurs et au service informatique.");
+        if (motif?.Trim().Length > 2000) throw new ErreurMetier("Motif trop long (2000 caractères maximum).");
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var d = await db.Demandes.FirstOrDefaultAsync(x => x.IdPublic == idPublic, ct) ?? throw new ErreurMetier("Demande introuvable.");
+        if (d.StatutValidation != StatutValidation.Refusee) throw new ErreurMetier("Seule une demande refusée peut être réouverte.");
+
+        var maintenant = DateTime.UtcNow;
+        var refus = $"refusée par {d.DecisionPar} le {d.DecisionLe?.ToLocalTime():dd/MM/yyyy}"
+            + (string.IsNullOrWhiteSpace(d.CommentaireDecision) ? "" : $" (« {d.CommentaireDecision} »)");
+        // Le refus reste visible dans les échanges internes
+        db.MessagesDemandes.Add(new MessageDemande
+        {
+            DemandeId = d.Id, Le = maintenant, Auteur = u.Nom, AuteurEmail = u.Email,
+            Texte = $"Demande réouverte : elle avait été {refus}." + (Vide(motif) is { } m ? $" Motif : {m}" : ""),
+        });
+        d.StatutValidation = StatutValidation.EnAttente;
+        d.StatutRealisation = StatutRealisation.AFaire;
+        (d.DecisionLe, d.DecisionPar, d.DecisionParEmail, d.CommentaireDecision) = (null, null, null, null);
+        d.ModifieLe = maintenant;
+        db.Journal.Add(new Journal { Date = maintenant, Utilisateur = u.Signature, Action = "Demande réouverte", Details = $"n° {d.Numero} : avait été {refus}" });
+
+        // Rapatriements fermés par le refus : de nouveau en cours
+        var prefixe = $"Demande n° {d.Numero} refusée";
+        foreach (var t in await db.Tickets.Include(x => x.Messages).Where(x => x.DemandeId == d.Id && x.Interne && x.Statut == StatutTicket.Clos).ToListAsync(ct))
+        {
+            if (t.Solution?.StartsWith(prefixe, StringComparison.Ordinal) != true) continue;
+            t.Solution = null;
+            ServiceTickets.ChangerStatut(t, StatutTicket.EnCours, u, maintenant, $"Demande n° {d.Numero} réouverte");
+            t.ModifieLe = maintenant;
+        }
+        await db.SaveChangesAsync(ct);
+
+        string? avertissement = null;
+        try { await notifications.NouvelleDemandeAsync(d, [], (await ValideursAsync(db, ct)).Where(x => !u.AEmail(x)), ct, reouverte: true); }
+        catch (Exception ex) { log.LogError(ex, "Courriel de réouverture"); avertissement = ex.Message; }
+        return new ResultatDemande(d, avertissement);
+    }
+
+    /// <summary>
     /// Bouton « Envoyer » : prévient le demandeur que le matériel est parti (réception sous 2 à 3 jours ouvrés)
     /// et passe la demande « En cours d'envoi ».
     /// </summary>

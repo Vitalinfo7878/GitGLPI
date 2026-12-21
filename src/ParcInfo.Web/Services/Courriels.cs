@@ -87,16 +87,20 @@ public sealed class ServiceNotifications(
     /// Nouvelle demande : les valideurs reçoivent les boutons « Valider » / « Refuser » ;
     /// les autres destinataires (service informatique) une simple information, avec le lien vers la demande.
     /// </summary>
-    public async Task NouvelleDemandeAsync(Demande d, IEnumerable<string> destinataires, IEnumerable<string> valideurs, CancellationToken ct = default)
+    public async Task NouvelleDemandeAsync(Demande d, IEnumerable<string> destinataires, IEnumerable<string> valideurs, CancellationToken ct = default,
+        bool reouverte = false)
     {
         var lien = Url($"demandes/{d.IdPublic}");
         var tous = destinataires.Concat(valideurs).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var aValider = tous.Where(x => valideurs.Contains(x, StringComparer.OrdinalIgnoreCase)).ToList();
-        var sujet = $"Nouvelle demande informatique n° {d.Numero} – {d.Objets} – {d.DemandeurNom}";
+        var sujet = reouverte
+            ? $"Demande informatique n° {d.Numero} réouverte – à valider – {d.Objets} – {d.DemandeurNom}"
+            : $"Nouvelle demande informatique n° {d.Numero} – {d.Objets} – {d.DemandeurNom}";
+        var etat = reouverte ? "a été réouverte après un refus" : "a été reçue";
         var erreurs = new List<string>();
 
         var information = Gabarit($"""
-            <p style="margin:0 0 12px">Une nouvelle demande informatique (<b>n° {d.Numero}</b>) a été reçue. Elle est en attente de validation.</p>
+            <p style="margin:0 0 12px">La demande informatique <b>n° {d.Numero}</b> {etat}. Elle est en attente de validation.</p>
             {Recapitulatif(d)}
             <p style="margin:20px 0 8px">{Bouton(lien, "Ouvrir la demande", "#233d8e")}</p>
             <p style="margin:0;color:#5b6478;font-size:12px">Pour échanger avec le valideur, utilisez « Échanges internes » sur la demande (non visibles du demandeur).</p>
@@ -105,7 +109,7 @@ public sealed class ServiceNotifications(
         catch (InvalidOperationException ex) { erreurs.Add(ex.Message); }
 
         var corps = Gabarit($"""
-            <p style="margin:0 0 12px">Une nouvelle demande informatique (<b>n° {d.Numero}</b>) attend votre validation.</p>
+            <p style="margin:0 0 12px">La demande informatique <b>n° {d.Numero}</b>{(reouverte ? " a été réouverte après un refus et" : "")} attend votre validation.</p>
             {Recapitulatif(d)}
             <p style="margin:20px 0 8px">
               {Bouton($"{lien}?choix=valider", "✔ Valider", "#2e7d32")}

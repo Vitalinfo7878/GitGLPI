@@ -132,6 +132,15 @@ else
                     {
                         <MudText Typo="Typo.body2" Class="mt-2" Style="white-space:pre-line"><b>Commentaire</b> <small>(non visible du demandeur)</small> : @_d.CommentaireDecision</MudText>
                     }
+                    @if (_d.StatutValidation == StatutValidation.Refusee && _u.VoitToutesLesDemandes)
+                    {
+                        <div class="mt-3">
+                            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Replay" OnClick="Reouvrir" Disabled="_envoi">
+                                Réouvrir la demande
+                            </MudButton>
+                            <MudText Typo="Typo.caption" Class="d-block mt-1">La demande repasse « En attente de validation » ; les valideurs sont de nouveau sollicités.</MudText>
+                        </div>
+                    }
                 </MudPaper>
             }
 
@@ -574,6 +583,26 @@ else
     {
         _message = message;
         _severite = s;
+    }
+
+    private async Task Reouvrir()
+    {
+        var ok = await Dialogues.ShowMessageBoxAsync("Réouvrir la demande ?",
+            $"La demande n° {_d!.Numero} repasse « En attente de validation »"
+            + (_u!.EstValideur ? " : vous pourrez la valider ou la refuser de nouveau." : " ; les valideurs reçoivent de nouveau le mail avec les boutons Valider / Refuser.")
+            + " Le refus précédent est gardé dans les échanges internes.",
+            yesText: "Réouvrir", cancelText: "Annuler");
+        if (ok != true) return;
+        _envoi = true;
+        try
+        {
+            var r = await Service.ReouvrirAsync(_d.IdPublic, null, _u);
+            Snackbar.Add(r.AvertissementCourriel is null ? "Demande réouverte : en attente de validation." : $"Demande réouverte, mais un courriel n'a pas pu partir : {r.AvertissementCourriel}",
+                r.AvertissementCourriel is null ? Severity.Success : Severity.Warning);
+            await Charger();
+        }
+        catch (ErreurMetier ex) { Snackbar.Add(ex.Message, Severity.Error); }
+        finally { _envoi = false; }
     }
 
     private async Task Decider()

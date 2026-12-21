@@ -457,6 +457,32 @@ public sealed class ServiceDemandesTests : IDisposable
     }
 
     [Fact]
+    public async Task Demande_refusee_reouverte_puis_validee()
+    {
+        var d = (await _service.CreerAsync(Complet(), Salarie)).Demande;
+        await Assert.ThrowsAsync<ErreurMetier>(() => _service.ReouvrirAsync(d.IdPublic, null, Informatique)); // pas refusée
+        await _service.DeciderAsync(d.IdPublic, false, "Doublon", Valideur);
+        await Assert.ThrowsAsync<ErreurMetier>(() => _service.ReouvrirAsync(d.IdPublic, null, Salarie));      // ni valideur ni informatique
+
+        var r = await _service.ReouvrirAsync(d.IdPublic, "Pas un doublon finalement", Informatique);
+        Assert.Equal((StatutValidation.EnAttente, (string?)null, (string?)null), (r.Demande.StatutValidation, r.Demande.DecisionPar, r.Demande.CommentaireDecision));
+        await using (var db = _fabrique.CreateDbContext())
+        {
+            // Refus gardé dans les échanges internes ; rapatriements fermés par le refus rouverts
+            var message = await db.MessagesDemandes.SingleAsync(m => m.DemandeId == d.Id);
+            Assert.Contains("refusée par Thomas", message.Texte);
+            Assert.Contains("« Doublon »", message.Texte);
+            Assert.Contains("Pas un doublon finalement", message.Texte);
+            Assert.All(await db.Tickets.Where(t => t.DemandeId == d.Id).ToListAsync(), t => Assert.Equal(StatutTicket.EnCours, t.Statut));
+            // Les valideurs sont de nouveau sollicités
+            Assert.Contains(await db.Courriels.Select(c => c.Sujet).ToListAsync(), s => s.Contains($"n° {d.Numero} réouverte – à valider"));
+        }
+        // La décision peut être reprise
+        var v = await _service.DeciderAsync(d.IdPublic, true, null, Valideur);
+        Assert.Equal(StatutValidation.Validee, v.Demande.StatutValidation);
+    }
+
+    [Fact]
     public async Task Pas_de_ticket_hors_remplacement_de_materiel()
     {
         var f = Complet();
