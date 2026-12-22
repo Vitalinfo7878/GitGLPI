@@ -90,6 +90,8 @@ public class Demande
     public Priorite Priorite { get; set; } = Priorite.Normale;
     public StatutRealisation StatutRealisation { get; set; }
     public string? CommentaireInformatique { get; set; }
+    /// <summary>Personne du service informatique qui traite la demande.</summary>
+    public string? TraitePar { get; set; }
     public DateTime? RealiseeLe { get; set; }
     /// <summary>Le demandeur a été prévenu que le matériel est envoyé (bouton « Envoyer »).</summary>
     public DateTime? EnvoiNotifieLe { get; set; }

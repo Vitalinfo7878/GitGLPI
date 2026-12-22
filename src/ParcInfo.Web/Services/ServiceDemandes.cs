@@ -19,6 +19,8 @@ public sealed class OptionsDemandes
     public int PremierNumero { get; set; } = 1;
     /// <summary>Une demande ni validée ni refusée depuis ce nombre de jours est relancée auprès des valideurs (puis à nouveau à chaque délai).</summary>
     public int DelaiRelanceJours { get; set; } = 7;
+    /// <summary>Personnes du service informatique qui prennent en charge les demandes (choix « Pris en charge par »).</summary>
+    public string[] Intervenants { get; set; } = [];
 }
 
 /// <summary>Réponses au formulaire de demande, avec les mêmes obligations que le formulaire Microsoft Forms.</summary>
@@ -386,6 +388,25 @@ public sealed class ServiceDemandes(
         try { await notifications.MaterielEnvoyeAsync(d, DateOnly.FromDateTime(DateTime.Today), ct); }
         catch (Exception ex) { log.LogError(ex, "Courriel d'envoi du matériel"); avertissement = ex.Message; }
         return new ResultatDemande(d, avertissement);
+    }
+
+    public IReadOnlyList<string> Intervenants => options.Intervenants;
+
+    /// <summary>Qui, au service informatique, traite la demande (un des intervenants de la configuration, ou personne).</summary>
+    public async Task DefinirIntervenantAsync(int id, string? nom, Utilisateur u, CancellationToken ct = default)
+    {
+        if (!u.EstGestionnaire) throw new ErreurMetier("Réservé au service informatique.");
+        var choix = Vide(nom);
+        if (choix is not null && !options.Intervenants.Contains(choix)) throw new ErreurMetier($"« {choix} » ne fait pas partie du service informatique.");
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var d = await db.Demandes.FirstAsync(x => x.Id == id, ct);
+        if (d.TraitePar == choix) return;
+        var maintenant = DateTime.UtcNow;
+        db.Journal.Add(new Journal { Date = maintenant, Utilisateur = u.Signature, Action = "Demande prise en charge",
+            Details = $"n° {d.Numero} : {d.TraitePar ?? "personne"} → {choix ?? "personne"}" });
+        d.TraitePar = choix;
+        d.ModifieLe = maintenant;
+        await db.SaveChangesAsync(ct);
     }
 
     /// <summary>

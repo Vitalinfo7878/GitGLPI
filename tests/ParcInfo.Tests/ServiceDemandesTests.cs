@@ -457,6 +457,25 @@ public sealed class ServiceDemandesTests : IDisposable
     }
 
     [Fact]
+    public async Task Intervenant_qui_traite_la_demande()
+    {
+        _options.Intervenants = ["Anthony", "Lamine"];
+        var d = (await _service.CreerAsync(Complet(), Salarie)).Demande;
+        await Assert.ThrowsAsync<ErreurMetier>(() => _service.DefinirIntervenantAsync(d.Id, "Lamine", Valideur));      // réservé à l'informatique
+        await Assert.ThrowsAsync<ErreurMetier>(() => _service.DefinirIntervenantAsync(d.Id, "Inconnu", Informatique)); // hors de la liste
+        await _service.DefinirIntervenantAsync(d.Id, "Lamine", Informatique);
+        await _service.DefinirIntervenantAsync(d.Id, "Anthony", Informatique);
+        await using (var db = _fabrique.CreateDbContext())
+        {
+            Assert.Equal("Anthony", (await db.Demandes.FindAsync(d.Id))!.TraitePar);
+            Assert.Contains("Lamine → Anthony", (await db.Journal.Where(j => j.Action == "Demande prise en charge").OrderBy(j => j.Id).LastAsync()).Details);
+        }
+        await _service.DefinirIntervenantAsync(d.Id, null, Informatique);
+        await using var db2 = _fabrique.CreateDbContext();
+        Assert.Null((await db2.Demandes.FindAsync(d.Id))!.TraitePar);
+    }
+
+    [Fact]
     public async Task Demande_refusee_reouverte_puis_validee()
     {
         var d = (await _service.CreerAsync(Complet(), Salarie)).Demande;

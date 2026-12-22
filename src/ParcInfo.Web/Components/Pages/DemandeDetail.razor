@@ -180,6 +180,15 @@ else
                     @if (_u.EstGestionnaire)
                     {
                         <MudGrid Spacing="2">
+                            @if (Service.Intervenants.Count > 0)
+                            {
+                                <MudItem xs="12">
+                                    <MudSelect T="string" Value="_d.TraitePar" ValueChanged="DefinirIntervenant" Label="Pris en charge par" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                               Clearable="true" Placeholder="Personne pour l'instant" AdornmentIcon="@Icons.Material.Outlined.PersonPin">
+                                        @foreach (var i in Service.Intervenants) { <MudSelectItem T="string" Value="i">@i</MudSelectItem> }
+                                    </MudSelect>
+                                </MudItem>
+                            }
                             <MudItem xs="6">
                                 <MudSelect @bind-Value="_priorite" Label="Priorité" Variant="Variant.Outlined" Margin="Margin.Dense">
                                     @foreach (var p in Enum.GetValues<Priorite>()) { <MudSelectItem Value="p">@p.Libelle()</MudSelectItem> }
@@ -351,6 +360,7 @@ else
                     {
                         <dl class="champ-lecture">
                             <Champ Libelle="Avancement" Valeur="@_d.StatutRealisation.Libelle()" />
+                            @if (_d.TraitePar is not null) { <Champ Libelle="Pris en charge par" Valeur="@_d.TraitePar" /> }
                             @if (_d.Materiels.Count > 0) { <Champ Libelle="Matériel attribué" Valeur="@string.Join(", ", _d.Materiels.Select(x => x.Materiel.NumInterne).Order())" /> }
                             @if (_d.EnvoiNotifieLe is { } envoi) { <Champ Libelle="Matériel envoyé le" Valeur="@envoi.ToLocalTime().ToString("dd/MM/yyyy")" /> }
                             <Champ Libelle="Commentaire du service informatique" Valeur="@_d.CommentaireInformatique" />
@@ -583,6 +593,17 @@ else
     {
         _message = message;
         _severite = s;
+    }
+
+    private async Task DefinirIntervenant(string? nom)
+    {
+        try
+        {
+            await Service.DefinirIntervenantAsync(_d!.Id, nom, _u!);
+            _d.TraitePar = nom;
+            Snackbar.Add(nom is null ? "Demande sans intervenant." : $"Demande prise en charge par {nom}.", Severity.Success);
+        }
+        catch (ErreurMetier ex) { Snackbar.Add(ex.Message, Severity.Error); }
     }
 
     private async Task Reouvrir()

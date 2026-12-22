@@ -17,7 +17,7 @@ namespace ParcInfo.Web.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -350,6 +350,10 @@ namespace ParcInfo.Web.Data.Migrations
 
                     b.Property<int?>("TicketOrigineId")
                         .HasColumnType("integer");
+
+                    b.Property<string>("TraitePar")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
 
                     b.HasKey("Id");
 

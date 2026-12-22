@@ -44,6 +44,7 @@ else
             <TemplateColumn T="Demande" Title="Priorité" HeaderClass="mobile-cache" CellClass="mobile-cache" SortBy="x => x.Priorite">
                 <CellTemplate>@(context.Item.StatutValidation == StatutValidation.Validee ? context.Item.Priorite.Libelle() : "")</CellTemplate>
             </TemplateColumn>
+            <PropertyColumn Property="x => x.TraitePar" Title="Pris en charge par" HeaderClass="mobile-cache" CellClass="mobile-cache" />
             <TemplateColumn T="Demande" Title="Statut" SortBy="x => x.StatutLibelle"><CellTemplate><ChipDemande Demande="context.Item" /></CellTemplate></TemplateColumn>
         </Columns>
         <PagerContent>
@@ -77,7 +78,7 @@ else
             _ => _demandes ?? [],
         })
         .Where(d => string.IsNullOrWhiteSpace(_recherche)
-            || $"{d.Numero} {d.DemandeurNom} {d.DemandeurEmail} {d.Objets} {d.Concerne} {d.AdresseLivraison} {d.Raison}".Contains(_recherche.Trim(), StringComparison.OrdinalIgnoreCase));
+            || $"{d.Numero} {d.DemandeurNom} {d.DemandeurEmail} {d.Objets} {d.Concerne} {d.AdresseLivraison} {d.Raison} {d.TraitePar}".Contains(_recherche.Trim(), StringComparison.OrdinalIgnoreCase));
 
     protected override async Task OnInitializedAsync()
     {
