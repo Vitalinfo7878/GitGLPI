@@ -8,7 +8,7 @@ namespace ParcInfo.Web.Services;
 /// Suivi du rapatriement de l'ancien matériel d'une demande de remplacement (ticket interne) : relances datées,
 /// identification du matériel, puis « Matériel rapatrié » (entrée dans le SI et clôture) ou clôture sans rapatriement.
 /// </summary>
-public sealed class ServiceRapatriements(IDbContextFactory<ParcDbContext> dbFactory, ServiceMouvements mouvements)
+public sealed class ServiceRapatriements(IDbContextFactory<ParcDbContext> dbFactory, ServiceMouvements mouvements, OptionsDemandes? options = null)
 {
     /// <summary>Actions proposées dans le suivi (les deux dernières sont posées par la clôture).</summary>
     public static IReadOnlyList<SuiviRapatriement> SuivisSaisissables { get; } =
@@ -73,7 +73,22 @@ public sealed class ServiceRapatriements(IDbContextFactory<ParcDbContext> dbFact
             Texte = Vide(commentaire) ?? type.Libelle(),
         });
         if (t.Statut == StatutTicket.Nouveau) ServiceTickets.ChangerStatut(t, StatutTicket.EnCours, u, maintenant);
-        t.AssigneA ??= u.Nom;
+        t.ModifieLe = maintenant;
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Qui, au service informatique, suit ce rapatriement (un des intervenants de la configuration, ou personne).</summary>
+    public async Task DefinirIntervenantAsync(int id, string? nom, Utilisateur u, CancellationToken ct = default)
+    {
+        var choix = Vide(nom);
+        if (choix is not null && !(options?.Intervenants ?? []).Contains(choix)) throw new ErreurMetier($"« {choix} » ne fait pas partie du service informatique.");
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var t = await RapatriementAsync(db, id, u, ct);
+        if (t.AssigneA == choix) return;
+        var maintenant = DateTime.UtcNow;
+        t.Messages.Add(ServiceTickets.Trace(u, $"Pris en charge par : {t.AssigneA ?? "personne"} → {choix ?? "personne"}", maintenant));
+        t.AssigneA = choix;
+        if (choix is not null) t.PrisEnChargeLe ??= maintenant;
         t.ModifieLe = maintenant;
         await db.SaveChangesAsync(ct);
     }
@@ -160,7 +175,6 @@ public sealed class ServiceRapatriements(IDbContextFactory<ParcDbContext> dbFact
                 ServiceTickets.ChangerStatut(t, StatutTicket.Clos, u, maintenant, "Matériel rapatrié");
             }
             t.Solution = texte;
-            t.AssigneA ??= u.Nom;
             t.ModifieLe = maintenant;
             db.Journal.Add(new Journal
             {

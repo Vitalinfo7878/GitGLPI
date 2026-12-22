@@ -48,7 +48,9 @@ else
             <PropertyColumn Property="x => x.DemandeurNom" Title="Demandeur" HeaderClass="mobile-cache" CellClass="mobile-cache" />
             <PropertyColumn Property="x => x.Lieu" Title="Lieu" HeaderClass="mobile-cache" CellClass="mobile-cache" />
             <PropertyColumn Property="x => x.MaterielReference" Title="Matériel" HeaderClass="mobile-cache" CellClass="mobile-cache" />
-            <PropertyColumn Property="x => x.AssigneA" Title="Pris en charge par" HeaderClass="mobile-cache" CellClass="mobile-cache" />
+            <TemplateColumn T="Ticket" Title="Pris en charge par" SortBy="x => x.AssigneA">
+                <CellTemplate><ChipIntervenant Nom="@context.Item.AssigneA" AfficherVide="@context.Item.EstOuvert" /></CellTemplate>
+            </TemplateColumn>
             <TemplateColumn T="Ticket" Title="Statut" SortBy="x => x.Statut"><CellTemplate><ChipTicket Statut="context.Item.Statut" /></CellTemplate></TemplateColumn>
             <TemplateColumn T="Ticket" Title="Âge" SortBy="x => x.CreeLe">
                 <CellTemplate>@(context.Item.EstOuvert ? Duree.Texte(DateTime.UtcNow - context.Item.CreeLe) : "")</CellTemplate>

@@ -34,6 +34,11 @@ else
     <div class="d-flex flex-wrap align-center gap-3 mb-4">
         <MudText Typo="Typo.h4">Demande n° @_d.Numero</MudText>
         <ChipDemande Demande="_d" />
+        @if (_u.VoitToutesLesDemandes && _d.StatutValidation == StatutValidation.Validee)
+        {
+            <ChipIntervenant Nom="@_d.TraitePar" AvecLibelle="true" Taille="Size.Medium"
+                             AfficherVide="@(_d.StatutRealisation is not (StatutRealisation.Realisee or StatutRealisation.Annulee))" />
+        }
         @if (_d.StatutValidation == StatutValidation.Validee && _d.Priorite == Priorite.Haute)
         {
             <MudChip T="string" Size="Size.Small" Color="Color.Error">Priorité haute</MudChip>
@@ -180,15 +185,9 @@ else
                     @if (_u.EstGestionnaire)
                     {
                         <MudGrid Spacing="2">
-                            @if (Service.Intervenants.Count > 0)
-                            {
-                                <MudItem xs="12">
-                                    <MudSelect T="string" Value="_d.TraitePar" ValueChanged="DefinirIntervenant" Label="Pris en charge par" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                               Clearable="true" Placeholder="Personne pour l'instant" AdornmentIcon="@Icons.Material.Outlined.PersonPin">
-                                        @foreach (var i in Service.Intervenants) { <MudSelectItem T="string" Value="i">@i</MudSelectItem> }
-                                    </MudSelect>
-                                </MudItem>
-                            }
+                            <MudItem xs="12">
+                                <ChoixIntervenant Value="@_d.TraitePar" ValueChanged="DefinirIntervenant" />
+                            </MudItem>
                             <MudItem xs="6">
                                 <MudSelect @bind-Value="_priorite" Label="Priorité" Variant="Variant.Outlined" Margin="Margin.Dense">
                                     @foreach (var p in Enum.GetValues<Priorite>()) { <MudSelectItem Value="p">@p.Libelle()</MudSelectItem> }

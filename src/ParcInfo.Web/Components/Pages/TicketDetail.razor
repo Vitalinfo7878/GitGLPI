@@ -23,6 +23,7 @@ else
         <MudText Typo="Typo.h4">Ticket n° @_t.Numero</MudText>
         <ChipTicket Statut="_t.Statut" />
         @if (_u.EstAdminTickets) { <ChipTicket Priorite="_t.Priorite" /> }
+        @if (_u.EstAdminTickets) { <ChipIntervenant Nom="@_t.AssigneA" AvecLibelle="true" AfficherVide="@_t.EstOuvert" Taille="Size.Medium" /> }
         <MudSpacer />
         <FlechesParcours Nom="Ticket" Position="_position" Total="_liste.Count" Libelle="@_libelleListe" Aller="Aller" />
     </div>

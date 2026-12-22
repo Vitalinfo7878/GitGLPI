@@ -39,12 +39,17 @@ else
             <PropertyColumn Property="x => x.DemandeurNom" Title="Demandeur" />
             <PropertyColumn Property="x => x.Objets" Title="Objet" />
             <PropertyColumn Property="x => x.Concerne" Title="Concerne" HeaderClass="mobile-cache" CellClass="mobile-cache" />
+            <TemplateColumn T="Demande" Title="Pris en charge par" SortBy="x => x.TraitePar">
+                <CellTemplate>
+                    <ChipIntervenant Nom="@context.Item.TraitePar"
+                                     AfficherVide="@(context.Item.StatutValidation == StatutValidation.Validee && context.Item.StatutRealisation is not (StatutRealisation.Realisee or StatutRealisation.Annulee))" />
+                </CellTemplate>
+            </TemplateColumn>
             <PropertyColumn Property="x => x.AdresseLivraison" Title="Livraison" HeaderClass="mobile-cache" CellClass="mobile-cache" />
             <TemplateColumn T="Demande" Title="Échéance" HeaderClass="mobile-cache" CellClass="mobile-cache" SortBy="x => x.Echeance"><CellTemplate>@context.Item.Echeance?.ToString("dd/MM/yyyy")</CellTemplate></TemplateColumn>
             <TemplateColumn T="Demande" Title="Priorité" HeaderClass="mobile-cache" CellClass="mobile-cache" SortBy="x => x.Priorite">
                 <CellTemplate>@(context.Item.StatutValidation == StatutValidation.Validee ? context.Item.Priorite.Libelle() : "")</CellTemplate>
             </TemplateColumn>
-            <PropertyColumn Property="x => x.TraitePar" Title="Pris en charge par" HeaderClass="mobile-cache" CellClass="mobile-cache" />
             <TemplateColumn T="Demande" Title="Statut" SortBy="x => x.StatutLibelle"><CellTemplate><ChipDemande Demande="context.Item" /></CellTemplate></TemplateColumn>
         </Columns>
         <PagerContent>

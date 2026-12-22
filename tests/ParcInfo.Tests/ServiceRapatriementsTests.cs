@@ -15,7 +15,8 @@ public sealed class ServiceRapatriementsTests : IDisposable
 
     public ServiceRapatriementsTests()
     {
-        _service = new ServiceRapatriements(_fabrique, new ServiceMouvements(_fabrique, new GenerateurFiche(), NullLogger<ServiceMouvements>.Instance));
+        _service = new ServiceRapatriements(_fabrique, new ServiceMouvements(_fabrique, new GenerateurFiche(), NullLogger<ServiceMouvements>.Instance),
+            new OptionsDemandes { Intervenants = ["Anthony", "Lamine"] });
     }
 
     public void Dispose() => _fabrique.Dispose();
@@ -61,7 +62,7 @@ public sealed class ServiceRapatriementsTests : IDisposable
         Assert.Equal(hier, DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(relances[0].Date, TimeZoneInfo.FindSystemTimeZoneById("Europe/Paris"))));
         Assert.Equal("Messagerie, rappeler jeudi", relances[0].Texte);
         Assert.Equal("Relance mail", relances[1].Texte);
-        Assert.Equal((StatutTicket.EnCours, "Service Informatique"), (t.Statut, t.AssigneA));
+        Assert.Equal((StatutTicket.EnCours, (string?)null), (t.Statut, t.AssigneA)); // pas d'attribution automatique (compte partagé)
         Assert.Equal("En cours", ServiceRapatriements.Etat(t));
     }
 
@@ -142,6 +143,19 @@ public sealed class ServiceRapatriementsTests : IDisposable
         var t = (await _service.ChargerAsync(id, Informatique))!;
         Assert.Equal("Rapatrié", ServiceRapatriements.Etat(t));
         Assert.Contains("mouvement n° 101", t.Solution);
+    }
+
+    [Fact]
+    public async Task Intervenant_qui_suit_le_rapatriement()
+    {
+        var (id, _) = Donnees();
+        await Assert.ThrowsAsync<ErreurMetier>(() => _service.DefinirIntervenantAsync(id, "Inconnu", Informatique));
+        await _service.DefinirIntervenantAsync(id, "Lamine", Informatique);
+        var t = (await _service.ChargerAsync(id, Informatique))!;
+        Assert.Equal("Lamine", t.AssigneA);
+        Assert.Contains(t.Messages, m => m.Texte == "Pris en charge par : personne → Lamine");
+        await _service.DefinirIntervenantAsync(id, null, Informatique);
+        Assert.Null((await _service.ChargerAsync(id, Informatique))!.AssigneA);
     }
 
     [Fact]

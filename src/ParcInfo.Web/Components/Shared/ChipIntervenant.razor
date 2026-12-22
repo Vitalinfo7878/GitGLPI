@@ -1,0 +1,33 @@
+@* « Pris en charge par » mis en évidence : une couleur par personne du service informatique, « À attribuer » sinon *@
+@inject OptionsDemandes Options
+
+@if (!string.IsNullOrWhiteSpace(Nom))
+{
+    <MudChip T="string" Size="@Taille" Variant="Variant.Filled" Color="@Couleur" Icon="@Icons.Material.Outlined.PersonPin" Class="my-0">
+        @(AvecLibelle ? $"Pris en charge par {Nom}" : Nom)
+    </MudChip>
+}
+else if (AfficherVide)
+{
+    <MudChip T="string" Size="@Taille" Variant="Variant.Outlined" Color="Color.Warning" Icon="@Icons.Material.Outlined.PersonSearch" Class="my-0">À attribuer</MudChip>
+}
+
+@code {
+    [Parameter] public string? Nom { get; set; }
+    /// <summary>« Pris en charge par … » (en-tête de page) au lieu du seul nom (listes).</summary>
+    [Parameter] public bool AvecLibelle { get; set; }
+    /// <summary>Affiche « À attribuer » quand personne ne traite encore.</summary>
+    [Parameter] public bool AfficherVide { get; set; }
+    [Parameter] public Size Taille { get; set; } = Size.Small;
+
+    private static readonly Color[] Couleurs = [Color.Primary, Color.Secondary, Color.Tertiary, Color.Info, Color.Success];
+
+    private Color Couleur
+    {
+        get
+        {
+            var i = Array.FindIndex(Options.Intervenants, x => string.Equals(x, Nom?.Trim(), StringComparison.OrdinalIgnoreCase));
+            return i < 0 ? Color.Dark : Couleurs[i % Couleurs.Length];
+        }
+    }
+}

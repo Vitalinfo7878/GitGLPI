@@ -27,6 +27,7 @@ else
     <div class="d-flex flex-wrap align-center gap-3 mb-1">
         <MudText Typo="Typo.h4">Rapatriement n° @_t.Numero</MudText>
         <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@(etat == "En cours" ? Color.Warning : etat == "Rapatrié" ? Color.Success : Color.Default)">@etat</MudChip>
+        <ChipIntervenant Nom="@_t.AssigneA" AvecLibelle="true" AfficherVide="@_t.EstOuvert" Taille="Size.Medium" />
         <MudSpacer />
         <FlechesParcours Nom="Rapatriement" Position="_position" Total="_liste.Count" Libelle="@_libelleListe" Aller="Aller" />
     </div>
@@ -104,6 +105,9 @@ else
                 <MudPaper Elevation="0" Class="carte pa-4 mb-3">
                     <MudText Typo="Typo.h6" Class="mb-2">Ajouter un suivi</MudText>
                     <MudGrid Spacing="2">
+                        <MudItem xs="12">
+                            <ChoixIntervenant Value="@_t.AssigneA" ValueChanged="DefinirIntervenant" Disabled="_envoi" />
+                        </MudItem>
                         <MudItem xs="12" sm="7">
                             <MudSelect T="SuiviRapatriement" @bind-Value="_type" Label="Action" Variant="Variant.Outlined" Margin="Margin.Dense">
                                 @foreach (var s in ServiceRapatriements.SuivisSaisissables) { <MudSelectItem T="SuiviRapatriement" Value="s">@s.Libelle()</MudSelectItem> }
@@ -326,6 +330,12 @@ else
         await Service.DefinirMaterielAsync(Id, _choixMateriel?.NumInterne, _u!);
         _choixMateriel = null;
         return "Ancien matériel enregistré.";
+    });
+
+    private Task DefinirIntervenant(string? nom) => Executer(async () =>
+    {
+        await Service.DefinirIntervenantAsync(Id, nom, _u!);
+        return nom is null ? "Rapatriement sans intervenant." : $"Rapatriement pris en charge par {nom}.";
     });
 
     private Task AjouterSuivi() => Executer(async () =>

@@ -44,6 +44,9 @@ else
                     else { <span style="color:var(--mud-palette-warning)">À identifier</span> }
                 </CellTemplate>
             </TemplateColumn>
+            <TemplateColumn T="Ticket" Title="Pris en charge par" SortBy="x => x.AssigneA">
+                <CellTemplate><ChipIntervenant Nom="@context.Item.AssigneA" AfficherVide="@context.Item.EstOuvert" /></CellTemplate>
+            </TemplateColumn>
             <TemplateColumn T="Ticket" Title="Demande" SortBy="x => x.Demande == null ? 0 : x.Demande.Numero">
                 <CellTemplate>
                     @if (context.Item.Demande is { } d)
